@@ -1,3 +1,4 @@
+# Copyright 2019 Matthew Judell. All rights reserved.
 # Copyright 2019 DATA Lab at Texas A&M University. All rights reserved.
 # Copyright 2019 DeepMind Technologies Ltd. All rights reserved.
 #
@@ -18,53 +19,57 @@
 See the paper https://arxiv.org/abs/1603.01121 for more details.
 '''
 
-import collections
+import os
 import random
+import collections
 import enum
 import numpy as np
-import tensorflow as tf
+import torch
+import torch.nn as nn
+import torch.nn.functional as F
 
 from rlcard.agents.dqn_agent import DQNAgent
 from rlcard.utils.utils import remove_illegal
 
 Transition = collections.namedtuple('Transition', 'info_state action_probs')
 
-MODE = enum.Enum('mode', 'best_response average_policy')
-
 class NFSPAgent(object):
-    ''' NFSP Agent implementation in TensorFlow.
+    ''' An approximate clone of rlcard.agents.nfsp_agent that uses
+    pytorch instead of tensorflow.  Note that this implementation
+    differs from Henrich and Silver (2016) in that the supervised
+    training minimizes cross-entropy with respect to the stored
+    action probabilities rather than the realized actions.
     '''
 
     def __init__(self,
-                 sess,
-                 scope,
-                 action_num=4,
+                 num_actions=4,
                  state_shape=None,
                  hidden_layers_sizes=None,
-                 reservoir_buffer_capacity=int(1e6),
+                 reservoir_buffer_capacity=20000,
                  anticipatory_param=0.1,
                  batch_size=256,
                  train_every=1,
                  rl_learning_rate=0.1,
                  sl_learning_rate=0.005,
-                 min_buffer_size_to_learn=1000,
-                 q_replay_memory_size=30000,
-                 q_replay_memory_init_size=1000,
+                 min_buffer_size_to_learn=100,
+                 q_replay_memory_size=20000,
+                 q_replay_memory_init_size=100,
                  q_update_target_estimator_every=1000,
                  q_discount_factor=0.99,
                  q_epsilon_start=0.06,
                  q_epsilon_end=0,
                  q_epsilon_decay_steps=int(1e6),
-                 q_batch_size=256,
+                 q_batch_size=32,
                  q_train_every=1,
                  q_mlp_layers=None,
-                 evaluate_with='average_policy'):
+                 evaluate_with='average_policy',
+                 device=None,
+                 save_path=None,
+                 save_every=float('inf')):
         ''' Initialize the NFSP agent.
 
         Args:
-            sess (tf.Session): Tensorflow session object.
-            scope (string): The name scope of NFSPAgent.
-            action_num (int): The number of actions.
+            num_actions (int): The number of actions.
             state_shape (list): The shape of the state space.
             hidden_layers_sizes (list): The hidden layers sizes for the layers of
               the average policy.
@@ -86,14 +91,12 @@ class NFSPAgent(object):
             q_batch_size (int): The batch size of inner DQN agent.
             q_train_step (int): Train the model every X steps.
             q_mlp_layers (list): The layer sizes of inner DQN agent.
-            evaluate_with (string): The value can be 'best_response' or 'average_policy'
+            device (torch.device): Whether to use the cpu or gpu
         '''
         self.use_raw = False
-        self._sess = sess
-        self._scope = scope
-        self._action_num = action_num
+        self._num_actions = num_actions
         self._state_shape = state_shape
-        self._layer_sizes = hidden_layers_sizes
+        self._layer_sizes = hidden_layers_sizes + [num_actions]
         self._batch_size = batch_size
         self._train_every = train_every
         self._sl_learning_rate = sl_learning_rate
@@ -105,61 +108,49 @@ class NFSPAgent(object):
         self._prev_action = None
         self.evaluate_with = evaluate_with
 
+        if device is None:
+            self.device = torch.device('cuda:0' if torch.cuda.is_available() else 'cpu')
+        else:
+            self.device = device
+
         # Total timesteps
         self.total_t = 0
 
-        # Step counter to keep track of learning.
-        self._step_counter = 0
+        # Total training step
+        self.train_t = 0
 
-        with tf.variable_scope(scope):
-            # Inner RL agent
-            self._rl_agent = DQNAgent(sess, scope+'_dqn', q_replay_memory_size, q_replay_memory_init_size, q_update_target_estimator_every, q_discount_factor, q_epsilon_start, q_epsilon_end, q_epsilon_decay_steps, q_batch_size, action_num, state_shape, q_train_every, q_mlp_layers, rl_learning_rate)
+        # Build the action-value network
+        self._rl_agent = DQNAgent(q_replay_memory_size, q_replay_memory_init_size, \
+            q_update_target_estimator_every, q_discount_factor, q_epsilon_start, q_epsilon_end, \
+            q_epsilon_decay_steps, q_batch_size, num_actions, state_shape, q_train_every, q_mlp_layers, \
+            rl_learning_rate, device)
 
-            with tf.variable_scope('sl'):
-                # Build supervised model
-                self._build_model()
+        # Build the average policy supervised model
+        self._build_model()
 
         self.sample_episode_policy()
+        
+        # Checkpoint saving parameters
+        self.save_path = save_path
+        self.save_every = save_every
 
     def _build_model(self):
-        ''' build the model for supervised learning
+        ''' Build the average policy network
         '''
-        # Placeholders.
-        input_shape = [None]
-        input_shape.extend(self._state_shape)
-        self._info_state_ph = tf.placeholder(
-                shape=input_shape,
-                dtype=tf.float32)
 
-        self._X = tf.contrib.layers.flatten(self._info_state_ph)
+        # configure the average policy network
+        policy_network = AveragePolicyNetwork(self._num_actions, self._state_shape, self._layer_sizes)
+        policy_network = policy_network.to(self.device)
+        self.policy_network = policy_network
+        self.policy_network.eval()
 
-        # Boolean to indicate whether is training or not
-        self.is_train = tf.placeholder(tf.bool, name="is_train");
+        # xavier init
+        for p in self.policy_network.parameters():
+            if len(p.data.shape) > 1:
+                nn.init.xavier_uniform_(p.data)
 
-        # Batch Normalization
-        self._X = tf.layers.batch_normalization(self._X, training=True)
-
-        self._action_probs_ph = tf.placeholder(
-                shape=[None, self._action_num], dtype=tf.float32)
-
-        # Average policy network.
-        fc = self._X
-        for dim in self._layer_sizes:
-            fc = tf.contrib.layers.fully_connected(fc, dim, activation_fn=tf.tanh)
-        self._avg_policy = tf.contrib.layers.fully_connected(fc, self._action_num, activation_fn=None)
-        self._avg_policy_probs = tf.nn.softmax(self._avg_policy)
-
-        # Loss
-        self._loss = tf.reduce_mean(
-                tf.nn.softmax_cross_entropy_with_logits_v2(
-                        labels=tf.stop_gradient(self._action_probs_ph),
-                        logits=self._avg_policy))
-
-        optimizer = tf.train.AdamOptimizer(learning_rate=self._sl_learning_rate, name='nfsp_adam')
-
-        update_ops = tf.get_collection(tf.GraphKeys.UPDATE_OPS, scope=tf.get_variable_scope().name)
-        with tf.control_dependencies(update_ops):
-            self._learn_step = optimizer.minimize(self._loss)
+        # configure optimizer
+        self.policy_network_optimizer = torch.optim.Adam(self.policy_network.parameters(), lr=self._sl_learning_rate)
 
     def feed(self, ts):
         ''' Feed data to inner RL agent
@@ -171,7 +162,7 @@ class NFSPAgent(object):
         self.total_t += 1
         if self.total_t>0 and len(self._reservoir_buffer) >= self._min_buffer_size_to_learn and self.total_t%self._train_every == 0:
             sl_loss  = self.train_sl()
-            print('\rINFO - Agent {}, step {}, sl-loss: {}'.format(self._scope, self.total_t, sl_loss), end='')
+            print('\rINFO - Step {}, sl-loss: {}'.format(self.total_t, sl_loss), end='')
 
     def step(self, state):
         ''' Returns the action to be taken.
@@ -183,17 +174,17 @@ class NFSPAgent(object):
             action (int): An action id
         '''
         obs = state['obs']
-        legal_actions = state['legal_actions']
-        if self._mode == MODE.best_response:
-            probs = self._rl_agent.predict(obs)
-            one_hot = np.eye(len(probs))[np.argmax(probs)]
+        legal_actions = list(state['legal_actions'].keys())
+        if self._mode == 'best_response':
+            action = self._rl_agent.step(state)
+            one_hot = np.zeros(self._num_actions)
+            one_hot[action] = 1
             self._add_transition(obs, one_hot)
 
-        elif self._mode == MODE.average_policy:
+        elif self._mode == 'average_policy':
             probs = self._act(obs)
-
-        probs = remove_illegal(probs, legal_actions)
-        action = np.random.choice(len(probs), p=probs)
+            probs = remove_illegal(probs, legal_actions)
+            action = np.random.choice(len(probs), p=probs)
 
         return action
 
@@ -205,31 +196,33 @@ class NFSPAgent(object):
 
         Returns:
             action (int): An action id.
-            probs (list): The list of action probabilies
+            info (dict): A dictionary containing information
         '''
         if self.evaluate_with == 'best_response':
-            action, probs = self._rl_agent.eval_step(state)
+            action, info = self._rl_agent.eval_step(state)
         elif self.evaluate_with == 'average_policy':
             obs = state['obs']
-            legal_actions = state['legal_actions']
+            legal_actions = list(state['legal_actions'].keys())
             probs = self._act(obs)
             probs = remove_illegal(probs, legal_actions)
             action = np.random.choice(len(probs), p=probs)
+            info = {}
+            info['probs'] = {state['raw_legal_actions'][i]: float(probs[list(state['legal_actions'].keys())[i]]) for i in range(len(state['legal_actions']))}
         else:
             raise ValueError("'evaluate_with' should be either 'average_policy' or 'best_response'.")
-        return action, probs
+        return action, info
 
     def sample_episode_policy(self):
         ''' Sample average/best_response policy
         '''
         if np.random.rand() < self._anticipatory_param:
-            self._mode = MODE.best_response
+            self._mode = 'best_response'
         else:
-            self._mode = MODE.average_policy
+            self._mode = 'average_policy'
 
     def _act(self, info_state):
         ''' Predict action probability givin the observation and legal actions
-
+            Not connected to computation graph
         Args:
             info_state (numpy.array): An obervation.
 
@@ -237,9 +230,12 @@ class NFSPAgent(object):
             action_probs (numpy.array): The predicted action probability.
         '''
         info_state = np.expand_dims(info_state, axis=0)
-        action_probs = self._sess.run(
-                self._avg_policy_probs,
-                feed_dict={self._info_state_ph: info_state, self.is_train: False})[0]
+        info_state = torch.from_numpy(info_state).float().to(self.device)
+
+        with torch.no_grad():
+            log_action_probs = self.policy_network(info_state).cpu().numpy()
+
+        action_probs = np.exp(log_action_probs)[0]
 
         return action_probs
 
@@ -274,15 +270,186 @@ class NFSPAgent(object):
         info_states = [t.info_state for t in transitions]
         action_probs = [t.action_probs for t in transitions]
 
-        loss, _ = self._sess.run(
-                [self._loss, self._learn_step],
-                feed_dict={
-                        self._info_state_ph: info_states,
-                        self._action_probs_ph: action_probs,
-                        self.is_train: True,
-                })
+        self.policy_network_optimizer.zero_grad()
+        self.policy_network.train()
 
-        return loss
+        # (batch, state_size)
+        info_states = torch.from_numpy(np.array(info_states)).float().to(self.device)
+
+        # (batch, num_actions)
+        eval_action_probs = torch.from_numpy(np.array(action_probs)).float().to(self.device)
+
+        # (batch, num_actions)
+        log_forecast_action_probs = self.policy_network(info_states)
+
+        ce_loss = - (eval_action_probs * log_forecast_action_probs).sum(dim=-1).mean()
+        ce_loss.backward()
+
+        self.policy_network_optimizer.step()
+        ce_loss = ce_loss.item()
+        self.policy_network.eval()
+
+        self.train_t += 1
+
+        if self.save_path and self.train_t % self.save_every == 0:
+            # To preserve every checkpoint separately, 
+            # add another argument to the function call parameterized by self.train_t
+            self.save_checkpoint(self.save_path)
+            print("\nINFO - Saved model checkpoint.")
+
+        return ce_loss
+
+    def set_device(self, device):
+        self.device = device
+        self._rl_agent.set_device(device)
+        
+    def checkpoint_attributes(self):
+        '''
+        Return the current checkpoint attributes (dict)
+        Checkpoint attributes are used to save and restore the model in the middle of training
+        Saves the model state dict, optimizer state dict, and all other instance variables
+        '''
+        
+        return {
+            'agent_type': 'NFSPAgent',
+            'policy_network': self.policy_network.checkpoint_attributes(),
+            'reservoir_buffer': self._reservoir_buffer.checkpoint_attributes(),
+            'rl_agent': self._rl_agent.checkpoint_attributes(),
+            'policy_network_optimizer': self.policy_network_optimizer.state_dict(),
+            'device': self.device,
+            'anticipatory_param': self._anticipatory_param,
+            'batch_size': self._batch_size,
+            'min_buffer_size_to_learn': self._min_buffer_size_to_learn,
+            'num_actions': self._num_actions,
+            'mode': self._mode,
+            'evaluate_with': self.evaluate_with,
+            'total_t': self.total_t,
+            'train_t': self.train_t,
+            'sl_learning_rate': self._sl_learning_rate,
+            'train_every': self._train_every,
+        }
+    
+    @classmethod
+    def from_checkpoint(cls, checkpoint):
+        '''
+        Restore the model from a checkpoint
+        
+        Args:
+            checkpoint (dict): the checkpoint attributes generated by checkpoint_attributes()
+        '''
+        print("\nINFO - Restoring model from checkpoint...")
+        agent = cls(
+            anticipatory_param=checkpoint['anticipatory_param'],
+            batch_size=checkpoint['batch_size'],
+            min_buffer_size_to_learn=checkpoint['min_buffer_size_to_learn'],
+            num_actions=checkpoint['num_actions'],
+            sl_learning_rate=checkpoint['sl_learning_rate'],
+            train_every=checkpoint['train_every'],
+            evaluate_with=checkpoint['evaluate_with'],
+            device=checkpoint['device'],
+            q_mlp_layers=checkpoint['rl_agent']['q_estimator']['mlp_layers'],
+            state_shape=checkpoint['rl_agent']['q_estimator']['state_shape'],
+            hidden_layers_sizes=[],
+        )
+        
+        agent.policy_network = AveragePolicyNetwork.from_checkpoint(checkpoint['policy_network'])
+        agent._reservoir_buffer = ReservoirBuffer.from_checkpoint(checkpoint['reservoir_buffer'])
+        agent._mode = checkpoint['mode']
+        agent.total_t = checkpoint['total_t']
+        agent.train_t = checkpoint['train_t']
+        agent.policy_network.to(agent.device)
+        agent.policy_network.eval()
+        agent.policy_network_optimizer = torch.optim.Adam(agent.policy_network.parameters(), lr=agent._sl_learning_rate)
+        agent.policy_network_optimizer.load_state_dict(checkpoint['policy_network_optimizer'])
+        agent._rl_agent.from_checkpoint(checkpoint['rl_agent'])
+        agent._rl_agent.set_device(agent.device)
+        return agent
+        
+    def save_checkpoint(self, path, filename='checkpoint_nfsp.pt'):
+        ''' Save the model checkpoint (all attributes)
+
+        Args:
+            path (str): the path to save the model
+        '''
+        torch.save(self.checkpoint_attributes(), os.path.join(path, filename))
+        
+
+class AveragePolicyNetwork(nn.Module):
+    '''
+    Approximates the history of action probabilities
+    given state (average policy). Forward pass returns
+    log probabilities of actions.
+    '''
+
+    def __init__(self, num_actions=2, state_shape=None, mlp_layers=None):
+        ''' Initialize the policy network.  It's just a bunch of ReLU
+        layers with no activation on the final one, initialized with
+        Xavier (sonnet.nets.MLP and tensorflow defaults)
+
+        Args:
+            num_actions (int): number of output actions
+            state_shape (list): shape of state tensor for each sample
+            mlp_laters (list): output size of each mlp layer including final
+        '''
+        super(AveragePolicyNetwork, self).__init__()
+
+        self.num_actions = num_actions
+        self.state_shape = state_shape
+        self.mlp_layers = mlp_layers
+
+        # set up mlp w/ relu activations
+        layer_dims = [np.prod(self.state_shape)] + self.mlp_layers
+        mlp = [nn.Flatten()]
+        mlp.append(nn.BatchNorm1d(layer_dims[0]))
+        for i in range(len(layer_dims)-1):
+            mlp.append(nn.Linear(layer_dims[i], layer_dims[i+1]))
+            if i != len(layer_dims) - 2: # all but final have relu
+                mlp.append(nn.ReLU())
+        self.mlp = nn.Sequential(*mlp)
+
+    def forward(self, s):
+        ''' Log action probabilities of each action from state
+
+        Args:
+            s (Tensor): (batch, state_shape) state tensor
+
+        Returns:
+            log_action_probs (Tensor): (batch, num_actions)
+        '''
+        logits = self.mlp(s)
+        log_action_probs = F.log_softmax(logits, dim=-1)
+        return log_action_probs
+    
+    def checkpoint_attributes(self):
+        '''
+        Return the current checkpoint attributes (dict)
+        Checkpoint attributes are used to save and restore the model in the middle of training
+        '''
+        
+        return {
+            'num_actions': self.num_actions,
+            'state_shape': self.state_shape,
+            'mlp_layers': self.mlp_layers,
+            'mlp': self.mlp.state_dict(),
+        }
+        
+    @classmethod
+    def from_checkpoint(cls, checkpoint):
+        '''
+        Restore the model from a checkpoint
+        
+        Args:
+            checkpoint (dict): the checkpoint attributes generated by checkpoint_attributes()
+        '''
+        
+        agent = cls(
+            num_actions=checkpoint['num_actions'],
+            state_shape=checkpoint['state_shape'],
+            mlp_layers=checkpoint['mlp_layers'],
+        )
+        
+        agent.mlp.load_state_dict(checkpoint['mlp'])
+        return agent
 
 class ReservoirBuffer(object):
     ''' Allows uniform sampling over a stream of data.
@@ -336,9 +503,24 @@ class ReservoirBuffer(object):
         '''
         self._data = []
         self._add_calls = 0
+        
+    def checkpoint_attributes(self):
+        return {
+            'data': self._data,
+            'add_calls': self._add_calls,
+            'reservoir_buffer_capacity': self._reservoir_buffer_capacity,
+        }
+        
+    @classmethod
+    def from_checkpoint(cls, checkpoint):
+        reservoir_buffer = cls(checkpoint['reservoir_buffer_capacity'])
+        reservoir_buffer._data = checkpoint['data']
+        reservoir_buffer._add_calls = checkpoint['add_calls']
+        return reservoir_buffer
 
     def __len__(self):
         return len(self._data)
 
     def __iter__(self):
         return iter(self._data)
+
