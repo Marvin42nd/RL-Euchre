@@ -2,7 +2,6 @@
 
 The code is derived from https://github.com/dennybritz/reinforcement-learning/blob/master/DQN/dqn.py
 
-Copyright (c) 2019 Matthew Judell
 Copyright (c) 2019 DATA Lab at Texas A&M University
 Copyright (c) 2016 Denny Britz
 
@@ -25,25 +24,21 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 '''
 
-import os
 import random
 import numpy as np
-import torch
-import torch.nn as nn
+import tensorflow as tf
 from collections import namedtuple
-from copy import deepcopy
 
 from rlcard.utils.utils import remove_illegal
 
-Transition = namedtuple('Transition', ['state', 'action', 'reward', 'next_state', 'done', 'legal_actions'])
+Transition = namedtuple('Transition', ['state', 'action', 'reward', 'next_state', 'done'])
 
 
 class DQNAgent(object):
-    '''
-    Approximate clone of rlcard.agents.dqn_agent.DQNAgent
-    that depends on PyTorch instead of Tensorflow
-    '''
+
     def __init__(self,
+                 sess,
+                 scope,
                  replay_memory_size=20000,
                  replay_memory_init_size=100,
                  update_target_estimator_every=1000,
@@ -52,55 +47,48 @@ class DQNAgent(object):
                  epsilon_end=0.1,
                  epsilon_decay_steps=20000,
                  batch_size=32,
-                 num_actions=2,
+                 action_num=2,
                  state_shape=None,
                  train_every=1,
                  mlp_layers=None,
-                 learning_rate=0.00005,
-                 device=None,
-                 save_path=None,
-                 save_every=float('inf'),):
+                 learning_rate=0.00005):
 
         '''
         Q-Learning algorithm for off-policy TD control using Function Approximation.
         Finds the optimal greedy policy while following an epsilon-greedy policy.
 
         Args:
+            sess (tf.Session): Tensorflow Session object.
+            scope (string): The name scope of the DQN agent.
             replay_memory_size (int): Size of the replay memory
-            replay_memory_init_size (int): Number of random experiences to sample when initializing
+            replay_memory_init_size (int): Number of random experiences to sampel when initializing
               the reply memory.
+            train_every (int): Train the agent every X steps.
             update_target_estimator_every (int): Copy parameters from the Q estimator to the
               target estimator every N steps
             discount_factor (float): Gamma discount factor
-            epsilon_start (float): Chance to sample a random action when taking an action.
+            epsilon_start (int): Chance to sample a random action when taking an action.
               Epsilon is decayed over time and this is the start value
-            epsilon_end (float): The final minimum value of epsilon after decaying is done
+            epsilon_end (int): The final minimum value of epsilon after decaying is done
             epsilon_decay_steps (int): Number of steps to decay epsilon over
             batch_size (int): Size of batches to sample from the replay memory
             evaluate_every (int): Evaluate every N steps
-            num_actions (int): The number of the actions
+            action_num (int): The number of the actions
             state_space (list): The space of the state vector
             train_every (int): Train the network every X steps.
             mlp_layers (list): The layer number and the dimension of each layer in MLP
             learning_rate (float): The learning rate of the DQN agent.
-            device (torch.device): whether to use the cpu or gpu
-            save_path (str): The path to save the model checkpoints
-            save_every (int): Save the model every X training steps
         '''
         self.use_raw = False
+        self.sess = sess
+        self.scope = scope
         self.replay_memory_init_size = replay_memory_init_size
         self.update_target_estimator_every = update_target_estimator_every
         self.discount_factor = discount_factor
         self.epsilon_decay_steps = epsilon_decay_steps
         self.batch_size = batch_size
-        self.num_actions = num_actions
+        self.action_num = action_num
         self.train_every = train_every
-
-        # Torch device
-        if device is None:
-            self.device = torch.device('cuda:0' if torch.cuda.is_available() else 'cpu')
-        else:
-            self.device = device
 
         # Total timesteps
         self.total_t = 0
@@ -112,17 +100,11 @@ class DQNAgent(object):
         self.epsilons = np.linspace(epsilon_start, epsilon_end, epsilon_decay_steps)
 
         # Create estimators
-        self.q_estimator = Estimator(num_actions=num_actions, learning_rate=learning_rate, state_shape=state_shape, \
-            mlp_layers=mlp_layers, device=self.device)
-        self.target_estimator = Estimator(num_actions=num_actions, learning_rate=learning_rate, state_shape=state_shape, \
-            mlp_layers=mlp_layers, device=self.device)
+        self.q_estimator = Estimator(scope=self.scope+"_q", action_num=action_num, learning_rate=learning_rate, state_shape=state_shape, mlp_layers=mlp_layers)
+        self.target_estimator = Estimator(scope=self.scope+"_target_q", action_num=action_num, learning_rate=learning_rate, state_shape=state_shape, mlp_layers=mlp_layers)
 
         # Create replay memory
         self.memory = Memory(replay_memory_size, batch_size)
-        
-        # Checkpoint saving parameters
-        self.save_path = save_path
-        self.save_every = save_every
 
     def feed(self, ts):
         ''' Store data in to replay buffer and train the agent. There are two stages.
@@ -133,15 +115,14 @@ class DQNAgent(object):
             ts (list): a list of 5 elements that represent the transition
         '''
         (state, action, reward, next_state, done) = tuple(ts)
-        self.feed_memory(state['obs'], action, reward, next_state['obs'], list(next_state['legal_actions'].keys()), done)
+        self.feed_memory(state['obs'], action, reward, next_state['obs'], done)
         self.total_t += 1
         tmp = self.total_t - self.replay_memory_init_size
         if tmp>=0 and tmp%self.train_every == 0:
             self.train()
 
     def step(self, state):
-        ''' Predict the action for genrating training data but
-            have the predictions disconnected from the computation graph
+        ''' Predict the action for generating training data
 
         Args:
             state (numpy.array): current state
@@ -149,15 +130,10 @@ class DQNAgent(object):
         Returns:
             action (int): an action id
         '''
-        q_values = self.predict(state)
-        epsilon = self.epsilons[min(self.total_t, self.epsilon_decay_steps-1)]
-        legal_actions = list(state['legal_actions'].keys())
-        probs = np.ones(len(legal_actions), dtype=float) * epsilon / len(legal_actions)
-        best_action_idx = legal_actions.index(np.argmax(q_values))
-        probs[best_action_idx] += (1.0 - epsilon)
-        action_idx = np.random.choice(np.arange(len(probs)), p=probs)
-
-        return legal_actions[action_idx]
+        A = self.predict(state)
+        A = remove_illegal(A, state['legal_actions'])
+        action = np.random.choice(np.arange(len(A)), p=A)
+        return action
 
     def eval_step(self, state):
         ''' Predict the action for evaluation purpose.
@@ -167,18 +143,15 @@ class DQNAgent(object):
 
         Returns:
             action (int): an action id
-            info (dict): A dictionary containing information
+            probs (list): a list of probabilies
         '''
-        q_values = self.predict(state)
-        best_action = np.argmax(q_values)
-
-        info = {}
-        info['values'] = {state['raw_legal_actions'][i]: float(q_values[list(state['legal_actions'].keys())[i]]) for i in range(len(state['legal_actions']))}
-
-        return best_action, info
+        A = self.predict(state)
+        A = remove_illegal(A, state['legal_actions'])
+        action = np.argmax(A)
+        return action, A
 
     def predict(self, state):
-        ''' Predict the masked Q-values
+        ''' Predict the action probabilities
 
         Args:
             state (numpy.array): current state
@@ -186,13 +159,18 @@ class DQNAgent(object):
         Returns:
             q_values (numpy.array): a 1-d array where each entry represents a Q value
         '''
-        
-        q_values = self.q_estimator.predict_nograd(np.expand_dims(state['obs'], 0))[0]
-        masked_q_values = -np.inf * np.ones(self.num_actions, dtype=float)
-        legal_actions = list(state['legal_actions'].keys())
-        masked_q_values[legal_actions] = q_values[legal_actions]
-
-        return masked_q_values
+        legal_actions = state['legal_actions']
+        state = state['obs']
+        epsilon = self.epsilons[min(self.total_t, self.epsilon_decay_steps-1)]
+        A = np.ones(self.action_num, dtype=float) * epsilon / self.action_num
+        q_values = self.q_estimator.predict(self.sess, np.expand_dims(state, 0))[0]
+        for action in range(self.action_num):
+            if action not in legal_actions:
+                q_values[action] = -np.inf
+                A[action] = 0
+        best_action = np.argmax(q_values)
+        A[best_action] += (1.0 - epsilon)
+        return A
 
     def train(self):
         ''' Train the network
@@ -200,44 +178,28 @@ class DQNAgent(object):
         Returns:
             loss (float): The loss of the current batch.
         '''
-        state_batch, action_batch, reward_batch, next_state_batch, done_batch, legal_actions_batch = self.memory.sample()
-
-        # Calculate best next actions using Q-network (Double DQN)
-        q_values_next = self.q_estimator.predict_nograd(next_state_batch)
-        legal_actions = []
-        for b in range(self.batch_size):
-            legal_actions.extend([i + b * self.num_actions for i in legal_actions_batch[b]])
-        masked_q_values = -np.inf * np.ones(self.num_actions * self.batch_size, dtype=float)
-        masked_q_values[legal_actions] = q_values_next.flatten()[legal_actions]
-        masked_q_values = masked_q_values.reshape((self.batch_size, self.num_actions))
-        best_actions = np.argmax(masked_q_values, axis=1)
-
-        # Evaluate best next actions using Target-network (Double DQN)
-        q_values_next_target = self.target_estimator.predict_nograd(next_state_batch)
+        state_batch, action_batch, reward_batch, next_state_batch, done_batch = self.memory.sample()
+        # Calculate q values and targets (Double DQN)
+        q_values_next = self.q_estimator.predict(self.sess, next_state_batch)
+        best_actions = np.argmax(q_values_next, axis=1)
+        q_values_next_target = self.target_estimator.predict(self.sess, next_state_batch)
         target_batch = reward_batch + np.invert(done_batch).astype(np.float32) * \
             self.discount_factor * q_values_next_target[np.arange(self.batch_size), best_actions]
 
         # Perform gradient descent update
         state_batch = np.array(state_batch)
+        loss = self.q_estimator.update(self.sess, state_batch, action_batch, target_batch)
+        print('\rINFO - Agent {}, step {}, rl-loss: {}'.format(self.scope, self.total_t, loss), end='')
 
-        loss = self.q_estimator.update(state_batch, action_batch, target_batch)
-        print('\rINFO - Step {}, rl-loss: {}'.format(self.total_t, loss), end='')
 
         # Update the target estimator
         if self.train_t % self.update_target_estimator_every == 0:
-            self.target_estimator = deepcopy(self.q_estimator)
+            copy_model_parameters(self.sess, self.q_estimator, self.target_estimator)
             print("\nINFO - Copied model parameters to target network.")
 
         self.train_t += 1
 
-        if self.save_path and self.train_t % self.save_every == 0:
-            # To preserve every checkpoint separately, 
-            # add another argument to the function call parameterized by self.train_t
-            self.save_checkpoint(self.save_path)
-            print("\nINFO - Saved model checkpoint.")
-
-
-    def feed_memory(self, state, action, reward, next_state, legal_actions, done):
+    def feed_memory(self, state, action, reward, next_state, done):
         ''' Feed transition to memory
 
         Args:
@@ -245,253 +207,118 @@ class DQNAgent(object):
             action (int): the performed action ID
             reward (float): the reward received
             next_state (numpy.array): the next state after performing the action
-            legal_actions (list): the legal actions of the next state
             done (boolean): whether the episode is finished
         '''
-        self.memory.save(state, action, reward, next_state, legal_actions, done)
+        self.memory.save(state, action, reward, next_state, done)
 
-    def set_device(self, device):
-        self.device = device
-        self.q_estimator.device = device
-        self.target_estimator.device = device
-
-    def checkpoint_attributes(self):
-        '''
-        Return the current checkpoint attributes (dict)
-        Checkpoint attributes are used to save and restore the model in the middle of training
-        Saves the model state dict, optimizer state dict, and all other instance variables
-        '''
-        
-        return {
-            'agent_type': 'DQNAgent',
-            'q_estimator': self.q_estimator.checkpoint_attributes(),
-            'memory': self.memory.checkpoint_attributes(),
-            'total_t': self.total_t,
-            'train_t': self.train_t,
-            'replay_memory_init_size': self.replay_memory_init_size,
-            'update_target_estimator_every': self.update_target_estimator_every,
-            'discount_factor': self.discount_factor,
-            'epsilon_start': self.epsilons.min(),
-            'epsilon_end': self.epsilons.max(),
-            'epsilon_decay_steps': self.epsilon_decay_steps,
-            'batch_size': self.batch_size,
-            'num_actions': self.num_actions,
-            'train_every': self.train_every,
-            'device': self.device,
-            'save_path': self.save_path,
-            'save_every': self.save_every
-        }
-
-    @classmethod
-    def from_checkpoint(cls, checkpoint):
-        '''
-        Restore the model from a checkpoint
-        
-        Args:
-            checkpoint (dict): the checkpoint attributes generated by checkpoint_attributes()
-        '''
-        
-        print("\nINFO - Restoring model from checkpoint...")
-        agent_instance = cls(
-            replay_memory_size=checkpoint['memory']['memory_size'],
-            replay_memory_init_size=checkpoint['replay_memory_init_size'],
-            update_target_estimator_every=checkpoint['update_target_estimator_every'],
-            discount_factor=checkpoint['discount_factor'],
-            epsilon_start=checkpoint['epsilon_start'],
-            epsilon_end=checkpoint['epsilon_end'],
-            epsilon_decay_steps=checkpoint['epsilon_decay_steps'],
-            batch_size=checkpoint['batch_size'],
-            num_actions=checkpoint['num_actions'], 
-            state_shape=checkpoint['q_estimator']['state_shape'],
-            train_every=checkpoint['train_every'],
-            mlp_layers=checkpoint['q_estimator']['mlp_layers'],
-            learning_rate=checkpoint['q_estimator']['learning_rate'],
-            device=checkpoint['device'],
-            save_path=checkpoint['save_path'],
-            save_every=checkpoint['save_every'],
-        )
-        
-        agent_instance.total_t = checkpoint['total_t']
-        agent_instance.train_t = checkpoint['train_t']
-        
-        agent_instance.q_estimator = Estimator.from_checkpoint(checkpoint['q_estimator'])
-        agent_instance.target_estimator = deepcopy(agent_instance.q_estimator)
-        agent_instance.memory = Memory.from_checkpoint(checkpoint['memory'])
-
-        return agent_instance
-                     
-    def save_checkpoint(self, path, filename='checkpoint_dqn.pt'):
-        ''' Save the model checkpoint (all attributes)
+    def copy_params_op(self, global_vars):
+        ''' Copys the variables of two estimator to others.
 
         Args:
-            path (str): the path to save the model
-            filename(str): the file name of checkpoint
+            global_vars (list): A list of tensor
         '''
-        torch.save(self.checkpoint_attributes(), os.path.join(path, filename))
+        self_vars = tf.contrib.slim.get_variables(scope=self.scope, collection=tf.GraphKeys.TRAINABLE_VARIABLES)
+        update_ops = []
+        for v1, v2 in zip(global_vars, self_vars):
+            op = v2.assign(v1)
+            update_ops.append(op)
+        self.sess.run(update_ops)
 
-
-class Estimator(object):
+class Estimator():
+    ''' Q-Value Estimator neural network.
+        This network is used for both the Q-Network and the Target Network.
     '''
-    Approximate clone of rlcard.agents.dqn_agent.Estimator that
-    uses PyTorch instead of Tensorflow.  All methods input/output np.ndarray.
 
-    Q-Value Estimator neural network.
-    This network is used for both the Q-Network and the Target Network.
-    '''
-
-    def __init__(self, num_actions=2, learning_rate=0.001, state_shape=None, mlp_layers=None, device=None):
+    def __init__(self, scope="estimator", action_num=2, learning_rate=0.001, state_shape=None, mlp_layers=None):
         ''' Initilalize an Estimator object.
 
         Args:
-            num_actions (int): the number output actions
-            state_shape (list): the shape of the state space
-            mlp_layers (list): size of outputs of mlp layers
-            device (torch.device): whether to use cpu or gpu
+            action_num (int): the number output actions
+            state_shap (list): the shape of the state space
         '''
-        self.num_actions = num_actions
+        self.scope = scope
+        self.action_num = action_num
         self.learning_rate=learning_rate
-        self.state_shape = state_shape
-        self.mlp_layers = mlp_layers
-        self.device = device
+        self.state_shape = state_shape if isinstance(state_shape, list) else [state_shape]
+        self.mlp_layers = map(int, mlp_layers)
 
-        # set up Q model and place it in eval mode
-        qnet = EstimatorNetwork(num_actions, state_shape, mlp_layers)
-        qnet = qnet.to(self.device)
-        self.qnet = qnet
-        self.qnet.eval()
+        with tf.variable_scope(scope):
+            # Build the graph
+            self._build_model()
+            update_ops = tf.get_collection(tf.GraphKeys.UPDATE_OPS, scope=tf.get_variable_scope().name)
+        # Optimizer Parameters from original paper
+        self.optimizer = tf.train.AdamOptimizer(learning_rate=self.learning_rate, name='dqn_adam')
 
-        # initialize the weights using Xavier init
-        for p in self.qnet.parameters():
-            if len(p.data.shape) > 1:
-                nn.init.xavier_uniform_(p.data)
+        with tf.control_dependencies(update_ops):
+            self.train_op = self.optimizer.minimize(self.loss, global_step=tf.contrib.framework.get_global_step())
 
-        # set up loss function
-        self.mse_loss = nn.MSELoss(reduction='mean')
+    def _build_model(self):
+        ''' Build an MLP model.
+        '''
+        # Placeholders for our input
+        # Our input are 4 RGB frames of shape 160, 160 each
+        input_shape = [None]
+        input_shape.extend(self.state_shape)
+        self.X_pl = tf.placeholder(shape=input_shape, dtype=tf.float32, name="X")
+        # The TD target value
+        self.y_pl = tf.placeholder(shape=[None], dtype=tf.float32, name="y")
+        # Integer id of which action was selected
+        self.actions_pl = tf.placeholder(shape=[None], dtype=tf.int32, name="actions")
+        # Boolean to indicate whether is training or not
+        self.is_train = tf.placeholder(tf.bool, name="is_train")
 
-        # set up optimizer
-        self.optimizer =  torch.optim.Adam(self.qnet.parameters(), lr=self.learning_rate)
+        batch_size = tf.shape(self.X_pl)[0]
 
-    def predict_nograd(self, s):
-        ''' Predicts action values, but prediction is not included
-            in the computation graph.  It is used to predict optimal next
-            actions in the Double-DQN algorithm.
+        # Batch Normalization
+        X = self.X_pl
+        # X = tf.layers.batch_normalization(self.X_pl, trainable=self.is_train)
+
+        # Fully connected layers
+        fc = tf.layers.flatten(X)
+
+        for dim in self.mlp_layers:
+            fc = tf.layers.dense(fc, dim, activation=tf.tanh)
+        self.predictions = tf.layers.dense(fc, self.action_num, activation=None)
+
+        # Get the predictions for the chosen actions only
+        gather_indices = tf.range(batch_size) * tf.shape(self.predictions)[1] + self.actions_pl
+        self.action_predictions = tf.gather(tf.reshape(self.predictions, [-1]), gather_indices)
+
+        # Calculate the loss
+        self.losses = tf.squared_difference(self.y_pl, self.action_predictions)
+        self.loss = tf.reduce_mean(self.losses)
+
+    def predict(self, sess, s):
+        ''' Predicts action values.
 
         Args:
-          s (np.ndarray): (batch, state_len)
+          sess (tf.Session): Tensorflow Session object
+          s (numpy.array): State input of shape [batch_size, 4, 160, 160, 3]
+          is_train (boolean): True if is training
 
         Returns:
-          np.ndarray of shape (batch_size, NUM_VALID_ACTIONS) containing the estimated
+          Tensor of shape [batch_size, NUM_VALID_ACTIONS] containing the estimated
           action values.
         '''
-        with torch.no_grad():
-            s = torch.from_numpy(s).float().to(self.device)
-            q_as = self.qnet(s).cpu().numpy()
-        return q_as
+        return sess.run(self.predictions, { self.X_pl: s, self.is_train:False})
 
-    def update(self, s, a, y):
+    def update(self, sess, s, a, y):
         ''' Updates the estimator towards the given targets.
-            In this case y is the target-network estimated
-            value of the Q-network optimal actions, which
-            is labeled y in Algorithm 1 of Minh et al. (2015)
 
         Args:
-          s (np.ndarray): (batch, state_shape) state representation
-          a (np.ndarray): (batch,) integer sampled actions
-          y (np.ndarray): (batch,) value of optimal actions according to Q-target
+          sess (tf.Session): Tensorflow Session object
+          s (list): State input of shape [batch_size, 4, 160, 160, 3]
+          a (list): Chosen actions of shape [batch_size]
+          y (list): Targets of shape [batch_size]
 
         Returns:
           The calculated loss on the batch.
         '''
-        self.optimizer.zero_grad()
-
-        self.qnet.train()
-
-        s = torch.from_numpy(s).float().to(self.device)
-        a = torch.from_numpy(a).long().to(self.device)
-        y = torch.from_numpy(y).float().to(self.device)
-
-        # (batch, state_shape) -> (batch, num_actions)
-        q_as = self.qnet(s)
-
-        # (batch, num_actions) -> (batch, )
-        Q = torch.gather(q_as, dim=-1, index=a.unsqueeze(-1)).squeeze(-1)
-
-        # update model
-        batch_loss = self.mse_loss(Q, y)
-        batch_loss.backward()
-        self.optimizer.step()
-        batch_loss = batch_loss.item()
-
-        self.qnet.eval()
-
-        return batch_loss
-    
-    def checkpoint_attributes(self):
-        ''' Return the attributes needed to restore the model from a checkpoint
-        '''
-        return {
-            'qnet': self.qnet.state_dict(),
-            'optimizer': self.optimizer.state_dict(),
-            'num_actions': self.num_actions,
-            'learning_rate': self.learning_rate,
-            'state_shape': self.state_shape,
-            'mlp_layers': self.mlp_layers,
-            'device': self.device
-        }
-        
-    @classmethod
-    def from_checkpoint(cls, checkpoint):
-        ''' Restore the model from a checkpoint
-        '''
-        estimator = cls(
-            num_actions=checkpoint['num_actions'],
-            learning_rate=checkpoint['learning_rate'],
-            state_shape=checkpoint['state_shape'],
-            mlp_layers=checkpoint['mlp_layers'],
-            device=checkpoint['device']
-        )
-        
-        estimator.qnet.load_state_dict(checkpoint['qnet'])
-        estimator.optimizer.load_state_dict(checkpoint['optimizer'])
-        return estimator
-
-
-class EstimatorNetwork(nn.Module):
-    ''' The function approximation network for Estimator
-        It is just a series of tanh layers. All in/out are torch.tensor
-    '''
-
-    def __init__(self, num_actions=2, state_shape=None, mlp_layers=None):
-        ''' Initialize the Q network
-
-        Args:
-            num_actions (int): number of legal actions
-            state_shape (list): shape of state tensor
-            mlp_layers (list): output size of each fc layer
-        '''
-        super(EstimatorNetwork, self).__init__()
-
-        self.num_actions = num_actions
-        self.state_shape = state_shape
-        self.mlp_layers = mlp_layers
-
-        # build the Q network
-        layer_dims = [np.prod(self.state_shape)] + self.mlp_layers
-        fc = [nn.Flatten()]
-        fc.append(nn.BatchNorm1d(layer_dims[0]))
-        for i in range(len(layer_dims)-1):
-            fc.append(nn.Linear(layer_dims[i], layer_dims[i+1], bias=True))
-            fc.append(nn.Tanh())
-        fc.append(nn.Linear(layer_dims[-1], self.num_actions, bias=True))
-        self.fc_layers = nn.Sequential(*fc)
-
-    def forward(self, s):
-        ''' Predict action values
-
-        Args:
-            s  (Tensor): (batch, state_shape)
-        '''
-        return self.fc_layers(s)
+        feed_dict = { self.X_pl: s, self.y_pl: y, self.actions_pl: a, self.is_train: True}
+        _, _, loss = sess.run(
+                [tf.contrib.framework.get_global_step(), self.train_op, self.loss],
+                feed_dict)
+        return loss
 
 class Memory(object):
     ''' Memory for saving transitions
@@ -506,7 +333,7 @@ class Memory(object):
         self.batch_size = batch_size
         self.memory = []
 
-    def save(self, state, action, reward, next_state, legal_actions, done):
+    def save(self, state, action, reward, next_state, done):
         ''' Save transition into memory
 
         Args:
@@ -514,12 +341,11 @@ class Memory(object):
             action (int): the performed action ID
             reward (float): the reward received
             next_state (numpy.array): the next state after performing the action
-            legal_actions (list): the legal actions of the next state
             done (boolean): whether the episode is finished
         '''
         if len(self.memory) == self.memory_size:
             self.memory.pop(0)
-        transition = Transition(state, action, reward, next_state, done, legal_actions)
+        transition = Transition(state, action, reward, next_state, done)
         self.memory.append(transition)
 
     def sample(self):
@@ -533,31 +359,37 @@ class Memory(object):
             done_batch (list): a batch of dones
         '''
         samples = random.sample(self.memory, self.batch_size)
-        samples = tuple(zip(*samples))
-        return tuple(map(np.array, samples[:-1])) + (samples[-1],)
+        return map(np.array, zip(*samples))
 
-    def checkpoint_attributes(self):
-        ''' Returns the attributes that need to be checkpointed
-        '''
-        
-        return {
-            'memory_size': self.memory_size,
-            'batch_size': self.batch_size,
-            'memory': self.memory
-        }
-            
-    @classmethod
-    def from_checkpoint(cls, checkpoint):
-        ''' 
-        Restores the attributes from the checkpoint
-        
-        Args:
-            checkpoint (dict): the checkpoint dictionary
-            
-        Returns:
-            instance (Memory): the restored instance
-        '''
-        
-        instance = cls(checkpoint['memory_size'], checkpoint['batch_size'])
-        instance.memory = checkpoint['memory']
-        return instance
+def copy_model_parameters(sess, estimator1, estimator2):
+    ''' Copys the model parameters of one estimator to another.
+
+    Args:
+        sess (tf.Session): Tensorflow Session object
+        estimator1 (Estimator): Estimator to copy the paramters from
+        estimator2 (Estimator): Estimator to copy the parameters to
+    '''
+    e1_params = [t for t in tf.trainable_variables() if t.name.startswith(estimator1.scope)]
+    e1_params = sorted(e1_params, key=lambda v: v.name)
+    e2_params = [t for t in tf.trainable_variables() if t.name.startswith(estimator2.scope)]
+    e2_params = sorted(e2_params, key=lambda v: v.name)
+
+    update_ops = []
+    for e1_v, e2_v in zip(e1_params, e2_params):
+        op = e2_v.assign(e1_v)
+        update_ops.append(op)
+
+    sess.run(update_ops)
+
+#if __name__ == "__main__":
+#    with tf.Session() as sess:
+#        agent = DQNAgent(sess,
+#                         scope='dqn',
+#                         action_num=4,
+#                         replay_memory_init_size=100,
+#                         norm_step=100,
+#                         state_shape=[2],
+#                         mlp_layers=[10,10])
+#
+#        for a in tf.global_variables():
+#            print(a)

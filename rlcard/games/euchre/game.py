@@ -38,6 +38,9 @@ class EuchreGame(object):
         self.trump = None
         self.lead_suit = None
         self.turned_down = None
+        self.calling_player = None
+        self.alone = None
+        self.cards_per_trick = self.num_players
         self.seen = np.zeros(24)
 
         self.current_player = self._increment_player(self.dealer_player_id)
@@ -52,6 +55,8 @@ class EuchreGame(object):
         state['trump'] = self.trump
         state['turned_down'] = self.turned_down
         state['lead_suit'] = self.lead_suit
+        state['calling_player'] = self.calling_player
+        state['alone'] = self.alone
         if self.flipped_card is not None:
             state['flipped'] = self.flipped_card.get_index()
         else:
@@ -62,8 +67,8 @@ class EuchreGame(object):
         return state
 
     def step(self, action):
-        if action == 'pick':
-            self._perform_pick_action()
+        if action.startswith('pick'):
+            self._perform_pick_action(action=='pick-alone')
             state = self.get_state(self.current_player)
             return state, self.current_player
     
@@ -74,7 +79,7 @@ class EuchreGame(object):
 
         if action.startswith('call'):
             suit = action.split('-')[1]
-            self._perform_call(suit)
+            self._perform_call(suit, action.endswith('alone'))
             state = self.get_state(self.current_player)
             return state, self.current_player
 
@@ -86,7 +91,7 @@ class EuchreGame(object):
 
         self._play_card(action)
 
-        if len(self.center) == 4:
+        if len(self.center) == self.cards_per_trick:
             self._end_trick()
             if len(self.players[self.current_player].hand) == 0:
                 self.winner, self.points = self.judge.judge_hand(self)
@@ -95,12 +100,15 @@ class EuchreGame(object):
         state = self.get_state(self.current_player)
         return state, self.current_player
 
-    def _perform_pick_action(self):
+    def _perform_pick_action(self, alone=False):
         dealer_player = self.players[self.dealer_player_id]
         dealer_player.hand.append(self.flipped_card)
         self.trump = self.flipped_card.suit
         self.flipped_card = None
         self.calling_player = self.current_player
+        if alone:
+            self.alone = self.current_player
+            self.cards_per_trick -= 1
         self.current_player = self.dealer_player_id
 
     def _increment_player(self, player_id):
@@ -109,6 +117,7 @@ class EuchreGame(object):
     def _perform_discard(self, card):
         player = self.players[self.current_player]
         for index, hand_card in enumerate(player.hand):
+            temp = hand_card.get_index()
             if hand_card.get_index() == card:
                 remove_index = index
                 break
@@ -128,7 +137,8 @@ class EuchreGame(object):
             else:
                 self.lead_suit = card.suit
         self.center += [ card ]
-        self.seen[ ACTION_SPACE[card.get_index()]-6] = 1
+        dex = card.get_index()
+        self.seen[ ACTION_SPACE[card.get_index()]-11] = 1
         self.order += [ self.current_player ]
         self.current_player = self._increment_player(self.current_player)
 
@@ -140,15 +150,22 @@ class EuchreGame(object):
         self.order = []
         self.lead_suit = None
 
-    def _perform_call(self, suit):
+    def _perform_call(self, suit, alone=False):
         self.trump = suit
+        self.calling_player = self.current_player
+        if alone:
+            self.alone = self.current_player
+            self.cards_per_trick -= 1
         self.current_player = self._increment_player(self.dealer_player_id)
 
     def _perform_pass(self):
-        if self.current_player == self.dealer_player_id:
+        if self.current_player == self.dealer_player_id and self.trump is None:
             self.turned_down = self.flipped_card.suit
             self.flipped_card = None
         self.current_player = self._increment_player(self.current_player)
+
+    def get_teammate(self, player):
+        return (player + 2) % 4
 
     def get_legal_actions(self):
         hand = self.players[self.current_player].hand
@@ -157,12 +174,20 @@ class EuchreGame(object):
 
         if self.trump is None:
             if self.turned_down is None:
-                return ['pick', 'pass']
+                return ['pick', 'pass', 'pick-alone']
             else:
-                actions = [f"call-{suit}" for suit in ['S', 'C', 'D', 'H'] if suit != self.turned_down]
+                actions = []
+                for suit in ['S', 'C', 'H', 'D']:
+                    if suit != self.turned_down:
+                        actions += [f'call-{suit}']
+                        actions += [f'call-{suit}-alone']
+                # actions = [f"call-{suit}" for suit in ['S', 'C', 'D', 'H'] if suit != self.turned_down]
                 if self.current_player != self.dealer_player_id:
                     actions += ['pass']
                 return actions
+            
+        if self.alone == self.get_teammate(self.current_player):
+            return ['pass']
 
         if self.lead_suit is None:
             return [card.get_index() for card in hand]
@@ -194,4 +219,4 @@ class EuchreGame(object):
 
     @staticmethod
     def get_action_num():
-        return 54
+        return len(ACTION_SPACE)

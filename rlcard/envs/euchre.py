@@ -10,7 +10,7 @@ class EuchreEnv(Env):
         self.name = "euchre"
 
         self.actions = ACTION_LIST
-        self.state_shape = [48] # [len(self.actions)]
+        self.state_shape = [50] # [len(self.actions)]
         super().__init__(config)
 
     def _extract_state(self, state):
@@ -36,6 +36,14 @@ class EuchreEnv(Env):
             obs += [ np.array([-1,-1]) ]
         if state['lead_suit'] is not None:
             obs += [ vec(state['lead_suit']) ]
+        else:
+            obs += [ np.array([-1]) ]
+        if state['calling_player'] is not None:
+            obs += [ [state['calling_player']] ]
+        else:
+            obs += [ np.array([-1]) ]
+        if state['alone'] is not None:
+            obs += [ [state['alone']] ]
         else:
             obs += [ np.array([-1]) ]
         obs += [ vec(e) for e in state['hand'] ]
