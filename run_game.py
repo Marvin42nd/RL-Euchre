@@ -5,26 +5,32 @@ from rlcard.agents.human_agents.euchre_rule_agent import EuchreRuleAgent
 from rlcard.agents.dqn_agent_pytorch import DQNAgent
 from rlcard.agents.nfsp_agent_pytorch import NFSPAgent
 from rlcard.utils import tournament, reorganize, Logger
+from rlcard.agents.QL_Agent import TabularQLearningAgent
 
 
 if __name__ == '__main__':
     env = rlcard.make('euchre')
     eval_env = rlcard.make('euchre')
 
-    agent1 = DQNAgent(scope='P1',
-                      action_num=env.action_num,
-                     state_shape=env.state_shape,
-                     mlp_layers=[64,64])
+    # agent1 = DQNAgent(scope='P1',
+    #                   action_num=env.action_num,
+    #                  state_shape=env.state_shape,
+    #                  mlp_layers=[64,64])
+    
     # agent1 = NFSPAgent(scope='P1',
     #                    action_num=env.action_num,
     #                    state_shape=env.state_shape,
     #                    hidden_layers_sizes=[64,64],
     #                    q_mlp_layers=[64,64])
     
-    agent2 = DQNAgent(scope='P2',
-                      action_num=env.action_num,
-                      state_shape=env.state_shape,
-                      mlp_layers=[64,64])
+    agent1 = TabularQLearningAgent(state_shape=[100], action_num=10)
+    agent2 = TabularQLearningAgent(state_shape=[100], action_num=10)
+    
+    # agent2 = DQNAgent(scope='P2',
+    #                   action_num=env.action_num,
+    #                   state_shape=env.state_shape,
+    #                   mlp_layers=[64,64])
+    
     # agent2 = NFSPAgent(scope='P2',
     #                    action_num=env.action_num,
     #                    state_shape=env.state_shape,
@@ -35,10 +41,7 @@ if __name__ == '__main__':
     #                 RandomAgent(env.action_num),
     #                 agent2,
     #                 RandomAgent(env.action_num)])
-    env.set_agents([agent1,
-                    EuchreRuleAgent(),
-                    agent2,
-                    EuchreRuleAgent()])
+    env.set_agents([agent1,EuchreRuleAgent(),agent2,EuchreRuleAgent()])
     
     # eval_env.set_agents([agent,
     #                      RandomAgent(env.action_num),
