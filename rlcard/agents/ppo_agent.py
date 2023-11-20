@@ -134,6 +134,16 @@ class PPOAgent(object):
         log_probs = dist.log_prob(batch_acts)
         return V, log_probs
     
+    def save_model(self, path):
+        torch.save(self.actor, path+'ppo_actor.pt')
+        torch.save(self.critic, path+'ppo_critic.pt')
+
+    def load_model(self, path):
+        self.actor = torch.load(path+'ppo_actor.pt')
+        self.actor.eval()
+        self.critic = torch.load(path+'ppo_critic.pt')
+        self.critic.eval()
+    
 class FeedForwardNN(nn.Module):
     # https://medium.com/@eyyu/coding-ppo-from-scratch-with-pytorch-part-2-4-f9d8b8aa938a
     def __init__(self, in_dim, out_dim):

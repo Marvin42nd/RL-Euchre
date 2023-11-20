@@ -234,6 +234,16 @@ class DQNAgent(object):
         target_key = self.scope + '_target_estimator'
         target_value = self.target_estimator.qnet.state_dict()
         return {q_key: q_value, target_key: target_value}
+    
+    def save_model(self, path):
+        torch.save(self.q_estimator.qnet.state_dict(), path+'DQN_qnet.pt')
+        torch.save(self.target_estimator.qnet.state_dict(), path+'DQN_targetnet.pt')
+
+    def load_model(self, path):
+        self.q_estimator.qnet.load_state_dict(torch.load(path+'DQN_qnet.pt'))
+        self.target_estimator.qnet.load_state_dict(torch.load(path+'DQN_targetnet.pt'))
+        self.q_estimator.qnet.eval()
+        self.target_estimator.qnet.eval()
 
     def load(self, checkpoint):
         ''' Load model

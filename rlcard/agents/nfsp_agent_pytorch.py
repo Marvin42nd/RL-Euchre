@@ -284,6 +284,10 @@ class NFSPAgent(object):
         self.policy_network.eval()
 
         return ce_loss
+    
+    def save_model(self, path):
+        torch.save(self._rl_agent.get_state_dict(), path+'NFSP_rl_agent.pt')
+        torch.save(self.policy_network.state_dict(), path+'NFSP_policynet.pt')
 
     def get_state_dict(self):
         ''' Get the state dict to save models

@@ -7,6 +7,44 @@ from rlcard.agents.nfsp_agent_pytorch import NFSPAgent
 from rlcard.agents.ppo_agent import PPOAgent
 from rlcard.utils import tournament, reorganize, Logger
 
+# main training loop for the agents
+def train_agent(env, agents, episodes, trainEvery, singleAgent=True):
+    for i in range(episodes):
+        trajectories, payoffs = env.run(is_training=True)
+        for ts in trajectories[0]:
+            agents[0].feed(ts) 
+            if not singleAgent:
+                agents[2].feed(ts)
+
+        if episodes % trainEvery == 0:
+            winPercent, lossAvg = test_performance(env)
+            # log results
+    return
+
+# evaluating agent performance
+def test_performance(env, numGames=20):
+    gamesWon = 0; lossPoints = []
+    for i in range(numGames):
+        # run a single game
+        t1score = 0; t2score = 0 # in game team scores
+        while t1score < 10 and t2score < 10:
+            rewards = tournament(env, 1)
+            if rewards[0] > rewards[1]: # team 1 won the hand
+                t1score += rewards[0]
+            else: # team 2 won the hand
+                t2score += rewards[1]
+
+        # check who won
+        if t1score > t2score:
+            gamesWon += 1 # log of games team 1 has won
+        else:
+            lossPoints.append(t1score)
+
+    # get average points for lost games
+    lossPointsAvg = sum(lossPoints) / len(lossPoints)
+
+    return gamesWon/numGames*100, lossPointsAvg
+
 
 if __name__ == '__main__':
     env = rlcard.make('euchre')
@@ -17,12 +55,15 @@ if __name__ == '__main__':
                      state_shape=env.state_shape,
                      mlp_layers=[64,64],
                      device='cpu')
-    # agent1 = NFSPAgent(scope='P1',
-    #                    action_num=env.action_num,
-    #                    state_shape=env.state_shape,
-    #                    hidden_layers_sizes=[64,64],
-    #                    q_mlp_layers=[64,64])
+
+    NFSPagent1 = NFSPAgent(scope='P1',
+                       action_num=env.action_num,
+                       state_shape=env.state_shape,
+                       hidden_layers_sizes=[64,64],
+                       q_mlp_layers=[64,64])
+    
     ppo = PPOAgent(env)
+    # ppo.load_model('experiments/')
     
     agent2 = DQNAgent(scope='P2',
                       action_num=env.action_num,
@@ -39,7 +80,7 @@ if __name__ == '__main__':
     #                 RandomAgent(env.action_num),
     #                 agent2,
     #                 RandomAgent(env.action_num)])
-    env.set_agents([ppo,
+    env.set_agents([NFSPagent1,
                     EuchreRuleAgent(),
                     EuchreRuleAgent(),
                     EuchreRuleAgent()])
@@ -59,7 +100,7 @@ if __name__ == '__main__':
     logger1 = Logger('experiments')
     # logger2 = Logger('experiments/p2_')
 
-    for episode in range(5000):
+    for episode in range(2000):
         # generate env data
         trajectories, payoffs = env.run(is_training=True)
 
@@ -69,32 +110,25 @@ if __name__ == '__main__':
             agent1.feed(ts)
             # agent2.feed(ts)
 
-        # # evaluate performance, playing with random agents
-        # if episode % 100 == 0:
-        #     rewards = tournament(env, 10)
-        #     logger1.log_performance(episode, rewards[0])
-        #     # logger2.log_performance(episode, rewards[2])
-        #     # logger.log_performance(env.timestep, tournament(eval_env, 50)[0])
-
     gamesWon = 0; numGames = 20
     for i in range(numGames):
         # run a single game
-        t1score = 0; t2score = 0
+        t1score = 0; t2score = 0 # in game team scores
         scorechart = [[], []]
         while t1score < 10 and t2score < 10:
             rewards = tournament(env, 1)
-            scorechart[0].append(rewards[0])
-            scorechart[1].append(rewards[1])
-            if rewards[0] > rewards[1]:
+            scorechart[0].append(rewards[0]) # reward for team 1
+            scorechart[1].append(rewards[1]) # team 2
+            if rewards[0] > rewards[1]: # team 1 won the hand
                 t1score += rewards[0]
-            else:
+            else: # team 2 won the hand
                 t2score += rewards[1]
 
         print('Game Score')
         print(f'Team 1: {t1score}')
         print(f'Team 2: {t2score}')
         if t1score > t2score:
-            gamesWon += 1
+            gamesWon += 1 # log of games team 1 has won
 
         print('Log:', scorechart)
             
@@ -107,3 +141,5 @@ if __name__ == '__main__':
 
     print(f'\nFinal Results: Won {gamesWon} of {numGames} games')
     
+    # ppo.save_model('experiments/')
+    NFSPagent1.save_model('experiments/')
