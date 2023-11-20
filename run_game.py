@@ -4,6 +4,7 @@ from rlcard.agents import RandomAgent
 from rlcard.agents.human_agents.euchre_rule_agent import EuchreRuleAgent
 from rlcard.agents.dqn_agent_pytorch import DQNAgent
 from rlcard.agents.nfsp_agent_pytorch import NFSPAgent
+from rlcard.agents.ppo_agent import PPOAgent
 from rlcard.utils import tournament, reorganize, Logger
 
 
@@ -14,17 +15,20 @@ if __name__ == '__main__':
     agent1 = DQNAgent(scope='P1',
                       action_num=env.action_num,
                      state_shape=env.state_shape,
-                     mlp_layers=[64,64])
+                     mlp_layers=[64,64],
+                     device='cpu')
     # agent1 = NFSPAgent(scope='P1',
     #                    action_num=env.action_num,
     #                    state_shape=env.state_shape,
     #                    hidden_layers_sizes=[64,64],
     #                    q_mlp_layers=[64,64])
+    ppo = PPOAgent(env)
     
     agent2 = DQNAgent(scope='P2',
                       action_num=env.action_num,
                       state_shape=env.state_shape,
-                      mlp_layers=[64,64])
+                      mlp_layers=[64,64],
+                      device='cpu')
     # agent2 = NFSPAgent(scope='P2',
     #                    action_num=env.action_num,
     #                    state_shape=env.state_shape,
@@ -35,9 +39,9 @@ if __name__ == '__main__':
     #                 RandomAgent(env.action_num),
     #                 agent2,
     #                 RandomAgent(env.action_num)])
-    env.set_agents([agent1,
+    env.set_agents([ppo,
                     EuchreRuleAgent(),
-                    agent2,
+                    EuchreRuleAgent(),
                     EuchreRuleAgent()])
     
     # eval_env.set_agents([agent,
@@ -55,7 +59,7 @@ if __name__ == '__main__':
     logger1 = Logger('experiments')
     # logger2 = Logger('experiments/p2_')
 
-    for episode in range(20000):
+    for episode in range(5000):
         # generate env data
         trajectories, payoffs = env.run(is_training=True)
 
@@ -63,7 +67,7 @@ if __name__ == '__main__':
         # trajectories = reorganize(trajectories, payoffs)
         for ts in trajectories[0]:
             agent1.feed(ts)
-            agent2.feed(ts)
+            # agent2.feed(ts)
 
         # # evaluate performance, playing with random agents
         # if episode % 100 == 0:
