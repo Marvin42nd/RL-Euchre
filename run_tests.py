@@ -5,7 +5,7 @@ Functions for testing trained Euchre models collaboratively and competetively
 import numpy as np
 import matplotlib.pyplot as plt
 from math import comb
-import pandas
+# import pandas
 import rlcard
 from rlcard.agents import RandomAgent
 from rlcard.agents.human_agents.euchre_rule_agent import EuchreRuleAgent

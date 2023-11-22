@@ -3,6 +3,7 @@ Code for training Euchre agents and saving their models
 '''
 
 import numpy as np
+import matplotlib.pyplot as plt
 import rlcard
 from rlcard.agents.dqn_agent_pytorch import DQNAgent
 from rlcard.agents.nfsp_agent_pytorch import NFSPAgent
@@ -11,15 +12,38 @@ from rlcard.agents import RandomAgent
 from rlcard.utils import tournament
 
 # main training loop for the agents
-def train_agent(env, agent, episodes, testEvery):
+def train_agent(env, agent, agentname, episodes, testEvery, savepath):
+    trainstats = {'winrate':[], 'lossavg':[]}
+    trainep = []
     for i in range(episodes):
         trajectories, payoffs = env.run(is_training=True)
         for ts in trajectories[0]:
             agent.feed(ts)
 
-        if episodes % testEvery == 0:
+        if i % testEvery == 0:
             winPercent, lossAvg = test_performance(env)
             # log results
+            trainstats['winrate'].append(winPercent)
+            trainstats['lossavg'].append(lossAvg)
+            trainep.append(i)
+
+    # plot results
+    fig, ax = plt.subplots(2,1)
+    ax[0].plot(trainep, trainstats['winrate'])
+    ax[0].set_title('Winrates')
+    ax[0].set_xlabel('Episode')
+    ax[0].set_ylabel('Winrate (%)')
+    ax[1].plot(trainep, trainstats['lossavg'])
+    ax[1].set_title('Loss Pts Average')
+    ax[1].set_xlabel('Episode')
+    ax[1].set_ylabel('Avg Points in Lost Games')
+    fig.suptitle(f'{agentname} Training')
+    fig.tight_layout()
+    plt.savefig(savepath+agentname+'_trainstats.png')
+    # plt.show()
+    plt.close()
+
+    agent.save_model(savepath)
     return
 
 # evaluating agent performance
@@ -42,7 +66,7 @@ def test_performance(env, numGames=20):
             lossPoints.append(t1score)
 
     # get average points for lost games
-    lossPointsAvg = sum(lossPoints) / len(lossPoints)
+    lossPointsAvg = sum(lossPoints) / max(len(lossPoints), 1)
 
     return gamesWon/numGames*100, lossPointsAvg
 
@@ -50,31 +74,32 @@ if __name__ == '__main__':
     modelpath = 'experiments/'
     env = rlcard.make('euchre')
 
-    agent_choice = 'dqn'
+    agent_choice = 'DQN'
     episodes = 50000
     check_every = 1000
 
-    if agent_choice == 'dqn':
+    if agent_choice == 'DQN':
         agent = DQNAgent('a1',
                          action_num=env.action_num,
                          state_shape=env.state_shape,
                          mlp_layers=[64,64],
                          device='cpu')
-    elif agent_choice == 'nfsp':
+    elif agent_choice == 'NFSP':
         agent = NFSPAgent('a1',
                           action_num=env.action_num,
                           state_shape=env.state_shape,
                           hidden_layers_sizes=[64,64],
                           q_mlp_layers=[64,64])
-    elif agent_choice == 'ppo':
+    elif agent_choice == 'PPO':
         agent = PPOAgent(env)
     # agent.load_model(modelpath)
 
     env.set_agents([agent,
-                    RandomAgent,
+                    RandomAgent(env.action_num),
                     agent,
-                    RandomAgent])
+                    RandomAgent(env.action_num)])
     
-    train_agent(env, agent, episodes, check_every)
+    train_agent(env, agent, agent_choice, episodes, check_every, modelpath)
 
+    # agent.save_model(modelpath)
     pass
