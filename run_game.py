@@ -8,15 +8,13 @@ from rlcard.agents.ppo_agent import PPOAgent
 from rlcard.utils import tournament, reorganize, Logger
 
 # main training loop for the agents
-def train_agent(env, agents, episodes, trainEvery, singleAgent=True):
+def train_agent(env, agent, episodes, testEvery, singleAgent=True):
     for i in range(episodes):
         trajectories, payoffs = env.run(is_training=True)
         for ts in trajectories[0]:
-            agents[0].feed(ts) 
-            if not singleAgent:
-                agents[2].feed(ts)
+            agent.feed(ts)
 
-        if episodes % trainEvery == 0:
+        if episodes % testEvery == 0:
             winPercent, lossAvg = test_performance(env)
             # log results
     return
