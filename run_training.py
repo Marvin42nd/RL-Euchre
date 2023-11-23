@@ -4,6 +4,7 @@ Code for training Euchre agents and saving their models
 
 import numpy as np
 import matplotlib.pyplot as plt
+import sys
 import rlcard
 from rlcard.agents.dqn_agent_pytorch import DQNAgent
 from rlcard.agents.nfsp_agent_pytorch import NFSPAgent
@@ -45,7 +46,7 @@ def train_agent(env, agents, agentname, episodes, testEvery, savepath):
     ax[1].grid(visible=True)
     fig.suptitle(f'{agentname} Training')
     fig.tight_layout()
-    plt.savefig(savepath+agentname+'_trainstats.png')
+    plt.savefig(savepath+agentname+'/trainstats.png')
     # plt.show()
     plt.close()
 
@@ -77,21 +78,32 @@ def test_performance(env, numGames=20):
     return gamesWon/numGames*100, lossPointsAvg
 
 if __name__ == '__main__':
-    # hyperparameters
-    agent_choice = 'PPO'
-    trainstage2 = False
+    # picking agent: either change agent_choice or pass from command line
+    agent_choice = None
+    if agent_choice is None:
+        agent_choice = sys.argv[1]
+    print('Using Agent:', agent_choice)
+
+    # trainstage: False = train on random, True = train on human
+    trainstage2 = None
+    if trainstage2 is None:
+        trainstage2 = sys.argv[2]
+    print(f"Training Stage: {'Human' if trainstage2 else 'Random'}")
+    
+    # other hyperparameters for 
     episodes = 1000
     check_every = 1000
-
     path = 'experiments/'
-    env = rlcard.make('euchre')
 
-    if trainstage2: # full training
+    if trainstage2: # human training
         loadpath = path+'random_trained/'
         savepath = path+'fully_trained/'
-    else: # first training
+    else: # random training
         loadpath = None
         savepath = path+'random_trained/'
+
+    # build environment
+    env = rlcard.make('euchre')
 
     if agent_choice == 'DQN':
         agent1 = DQNAgent('a1', 
@@ -121,8 +133,6 @@ if __name__ == '__main__':
     if not trainstage2:
         env.set_agents([agent1, RandomAgent(env.action_num),
                         agent2, RandomAgent(env.action_num)])
-        # train_agent(env, [agent1, agent2], agent_choice, episodes, check_every, modelpath+'random_trained/')
-   
     else:
         agent1.load_model(loadpath)
         agent2.load_model(loadpath)
