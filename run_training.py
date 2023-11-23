@@ -9,6 +9,7 @@ from rlcard.agents.dqn_agent_pytorch import DQNAgent
 from rlcard.agents.nfsp_agent_pytorch import NFSPAgent
 from rlcard.agents.ppo_agent import PPOAgent
 from rlcard.agents import RandomAgent
+from rlcard.agents.human_agents.euchre_rule_agent import EuchreRuleAgent
 from rlcard.utils import tournament
 
 # main training loop for the agents
@@ -28,22 +29,24 @@ def train_agent(env, agent, agentname, episodes, testEvery, savepath):
             trainep.append(i)
 
     # plot results
-    fig, ax = plt.subplots(2,1)
+    fig, ax = plt.subplots(2,1, figsize=(10,10))
     ax[0].plot(trainep, trainstats['winrate'])
     ax[0].set_title('Winrates')
     ax[0].set_xlabel('Episode')
     ax[0].set_ylabel('Winrate (%)')
+    ax[0].set_yticks(np.arange(0,100,10))
     ax[1].plot(trainep, trainstats['lossavg'])
     ax[1].set_title('Loss Pts Average')
     ax[1].set_xlabel('Episode')
     ax[1].set_ylabel('Avg Points in Lost Games')
+    ax[1].set_yticks(np.arange(0,10,1))
     fig.suptitle(f'{agentname} Training')
     fig.tight_layout()
     plt.savefig(savepath+agentname+'_trainstats.png')
     # plt.show()
     plt.close()
 
-    agent.save_model(savepath)
+    # agent.save_model(savepath)
     return
 
 # evaluating agent performance
@@ -74,7 +77,8 @@ if __name__ == '__main__':
     modelpath = 'experiments/'
     env = rlcard.make('euchre')
 
-    agent_choice = 'DQN'
+    agent_choice = 'NFSP'
+    trainstage = 2
     episodes = 50000
     check_every = 1000
 
@@ -92,14 +96,19 @@ if __name__ == '__main__':
                           q_mlp_layers=[64,64])
     elif agent_choice == 'PPO':
         agent = PPOAgent(env)
-    # agent.load_model(modelpath)
 
-    env.set_agents([agent,
-                    RandomAgent(env.action_num),
-                    agent,
-                    RandomAgent(env.action_num)])
+    if trainstage == 1:
+        env.set_agents([agent, RandomAgent(env.action_num),
+                        agent, RandomAgent(env.action_num)])
+    elif trainstage == 2:
+        agent.load_model(modelpath+'random_trained/')
+        env.set_agents([agent, EuchreRuleAgent(),
+                        agent, EuchreRuleAgent()])
     
     train_agent(env, agent, agent_choice, episodes, check_every, modelpath)
 
-    # agent.save_model(modelpath)
+    if trainstage == 1:
+        agent.save_model(modelpath+'random_trained/')
+    elif trainstage == 2:
+        agent.save_model(modelpath+'fully_trained/')
     pass

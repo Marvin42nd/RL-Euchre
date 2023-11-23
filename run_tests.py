@@ -82,29 +82,58 @@ def competetive_bracket(env, agents:list, agentnames:list):
     # agents.append(RandomAgent(env.action_num))
     # agentnames.extend(['Human', 'Random'])
     bsize = len(agents)
+    t1names = ['T1 '+a for a in agentnames]
+    t2names = ['T2 '+a for a in agentnames]
 
-    bracket = {'winrate':np.zeros((bsize,bsize)),
-               'ptavg':np.zeros((bsize,bsize))}
+    bracket = {'winrate':np.full((bsize,bsize), -100),
+               'ptavg':np.full((bsize,bsize), -10)}
 
-    for i,a in enumerate(agents): # i = T1
-        for j,b in enumerate(agents): # j = T2
-            if i == j: 
+    for i in range(len(agents)): # i = T1
+        for j in range(len(agents)): # j = T2
+            if i >= j: 
                 continue
+            a = agents[i]; b = agents[j]
             env.reset()
             env.set_agents([a, b, a, b])
             t1score, t2score = run_games(env)
 
             winrate = len([m for m,n in zip(t1score, t2score) if m > n])/len(t1score) * 100
-            bracket['winrate'][i,j] = winrate
+            bracket['winrate'][i,j] = round(winrate, 2)
 
             losspts = [m for m,n in zip(t1score,t2score) if m < n]
-            bracket['ptavg'][i,j] = sum(losspts) / max(len(losspts), 1)
+            bracket['ptavg'][i,j] = round(sum(losspts) / max(len(losspts), 1), 2)
 
     # print out performance matrix
-    print('WINRATES:')
-    comp_perf_matrix(bracket['winrate'], agentnames)
-    print('\nLOSS POINT AVERAGES:')
-    comp_perf_matrix(bracket['ptavg'], agentnames)
+    # print('\n|| Competetive Bracket ||')
+    # print('\nWINRATES:')
+    # comp_perf_matrix(bracket['winrate'], agentnames)
+    # print('\nLOST GAME POINT AVERAGES:')
+    # comp_perf_matrix(bracket['ptavg'], agentnames)
+
+    # plot performance matrices
+    fig, ax = plt.subplots(2,1)
+    ax[0].axis('tight'); ax[1].axis('tight')
+    ax[0].axis('off'); ax[1].axis('off')
+
+    norm = plt.Normalize(-100,100)
+    winfill = np.flip(bracket['winrate'], axis=1)
+    winrate = ax[0].table(cellText=winfill,
+                          cellColours=plt.cm.viridis(norm(winfill)),
+                          colLabels=np.flip(t2names),
+                          rowLabels=t1names,
+                          loc='center')
+    ax[0].set_title('Win Percentage (/20)')
+
+    norm = plt.Normalize(-10,10)
+    lossfill = np.flip(bracket['ptavg'], axis=1)
+    losspts = ax[1].table(lossfill, 
+                          cellColours=plt.cm.viridis(norm(lossfill)),
+                          colLabels=np.flip(t2names),
+                          rowLabels=t1names,
+                          loc='center')
+    ax[1].set_title('Average Score in Lost Games')
+    fig.tight_layout()
+    plt.show()
     return
 
 def collaborative_bracket(env, agents:list, agentnames:list):
@@ -118,7 +147,7 @@ def collaborative_bracket(env, agents:list, agentnames:list):
     for i in range(len(agents[:-1])):
         for j in range(i+1,len(agents)):
             a = agents[i]; b = agents[j]
-            combos.append(agentnames[i] + ',' + agentnames[j])
+            combos.append(agentnames[i] + '+' + agentnames[j])
             for k,c in enumerate(opponents):
                 env.reset()
                 env.set_agents([a, c, b, c])
@@ -128,10 +157,10 @@ def collaborative_bracket(env, agents:list, agentnames:list):
                 bracket['winrate'][id,k] = winrate
                 bracket['ptavg'][id,k] = lossptavg
             id += 1
-
-    print('WINRATES:')
+    print('\n|| Collaborative Bracket ||')
+    print('\nWINRATES:')
     coll_perf_matrix(bracket['winrate'], combos)
-    print('\nLOSS POINT AVERAGES')
+    print('\nLOST GAME POINT AVERAGES:')
     coll_perf_matrix(bracket['ptavg'], combos)
     return
     
@@ -168,5 +197,5 @@ if __name__ == '__main__':
     # test_competetive(env)
     
     competetive_bracket(env, agents, agentnames)
-    collaborative_bracket(env, agents, agentnames)
+    # collaborative_bracket(env, agents, agentnames)
     pass

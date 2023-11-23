@@ -56,7 +56,7 @@ class EuchreJudger(object):
         team_1_score = game.score[0] + game.score[2]
         if team_1_score == 5:
             if game.alone in [0,2]:
-                return [0,2], 4
+                return [0,2], 5
             return [0,2], 2
         elif team_1_score >= 3:
             if game.calling_player in [1,3]: # team 2 got euchred
@@ -64,7 +64,7 @@ class EuchreJudger(object):
             return [0,2], 1
         elif team_1_score == 0:
             if game.alone in [1,3]:
-                return [1,3], 4
+                return [1,3], 5
             return [1,3], 2
         else:
             if game.calling_player in [0,2]: # team 1 got euchred
