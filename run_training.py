@@ -35,11 +35,13 @@ def train_agent(env, agent, agentname, episodes, testEvery, savepath):
     ax[0].set_xlabel('Episode')
     ax[0].set_ylabel('Winrate (%)')
     ax[0].set_yticks(np.arange(0,100,10))
+    ax[0].grid(visible=True)
     ax[1].plot(trainep, trainstats['lossavg'])
     ax[1].set_title('Loss Pts Average')
     ax[1].set_xlabel('Episode')
     ax[1].set_ylabel('Avg Points in Lost Games')
     ax[1].set_yticks(np.arange(0,10,1))
+    ax[1].grid(visible=True)
     fig.suptitle(f'{agentname} Training')
     fig.tight_layout()
     plt.savefig(savepath+agentname+'_trainstats.png')
@@ -76,7 +78,7 @@ def test_performance(env, numGames=20):
 if __name__ == '__main__':
     # hyperparameters
     agent_choice = 'NFSP'
-    trainstage = 2
+    trainstage = 1
     episodes = 50000
     check_every = 1000
 
