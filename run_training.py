@@ -13,13 +13,14 @@ from rlcard.agents.human_agents.euchre_rule_agent import EuchreRuleAgent
 from rlcard.utils import tournament
 
 # main training loop for the agents
-def train_agent(env, agent, agentname, episodes, testEvery, savepath):
+def train_agent(env, agents, agentname, episodes, testEvery, savepath):
     trainstats = {'winrate':[], 'lossavg':[]}
     trainep = []
     for i in range(episodes):
         trajectories, payoffs = env.run(is_training=True)
-        for ts in trajectories[0]:
-            agent.feed(ts)
+        for ts1, ts2 in zip(trajectories[0], trajectories[2]):
+            agents[0].feed(ts1)
+            agents[1].feed(ts2)
 
         if i % testEvery == 0:
             winPercent, lossAvg = test_performance(env)
@@ -77,44 +78,60 @@ def test_performance(env, numGames=20):
 
 if __name__ == '__main__':
     # hyperparameters
-    agent_choice = 'NFSP'
-    trainstage = 1
-    episodes = 50000
+    agent_choice = 'PPO'
+    trainstage2 = False
+    episodes = 1000
     check_every = 1000
 
-    modelpath = 'experiments/'
+    path = 'experiments/'
     env = rlcard.make('euchre')
 
+    if trainstage2: # full training
+        loadpath = path+'random_trained/'
+        savepath = path+'fully_trained/'
+    else: # first training
+        loadpath = None
+        savepath = path+'random_trained/'
+
     if agent_choice == 'DQN':
-        agent = DQNAgent('a1',
-                         action_num=env.action_num,
-                         state_shape=env.state_shape,
-                         mlp_layers=[64,64],
-                         device='cpu')
+        agent1 = DQNAgent('a1', 
+                          action_num=env.action_num, 
+                          state_shape=env.state_shape, 
+                          mlp_layers=[64,64])
+        agent2 = DQNAgent('a2', 
+                          action_num=env.action_num, 
+                          state_shape=env.state_shape, 
+                          mlp_layers=[64,64])
     elif agent_choice == 'NFSP':
-        agent = NFSPAgent('a1',
+        agent1 = NFSPAgent('a1',
+                          action_num=env.action_num,
+                          state_shape=env.state_shape,
+                          hidden_layers_sizes=[64,64],
+                          q_mlp_layers=[64,64])
+        agent2 = NFSPAgent('a2',
                           action_num=env.action_num,
                           state_shape=env.state_shape,
                           hidden_layers_sizes=[64,64],
                           q_mlp_layers=[64,64])
     elif agent_choice == 'PPO':
-        agent = PPOAgent(env)
+        agent1 = PPOAgent(env, 'a1')
+        agent2 = PPOAgent(env, 'a2')
 
     # set agents, train
-    if trainstage == 1:
-        env.set_agents([agent, RandomAgent(env.action_num),
-                        agent, RandomAgent(env.action_num)])
-        train_agent(env, agent, agent_choice, episodes, check_every, modelpath+'random_trained/')
+    if not trainstage2:
+        env.set_agents([agent1, RandomAgent(env.action_num),
+                        agent2, RandomAgent(env.action_num)])
+        # train_agent(env, [agent1, agent2], agent_choice, episodes, check_every, modelpath+'random_trained/')
    
-    elif trainstage == 2:
-        agent.load_model(modelpath+'random_trained/')
-        env.set_agents([agent, EuchreRuleAgent(),
-                        agent, EuchreRuleAgent()])
-        train_agent(env, agent, agent_choice, episodes, check_every, modelpath+'fully_trained/')
+    else:
+        agent1.load_model(loadpath)
+        agent2.load_model(loadpath)
+        env.set_agents([agent1, EuchreRuleAgent(),
+                        agent2, EuchreRuleAgent()])
+        
+    train_agent(env, [agent1, agent2], agent_choice, episodes, check_every, savepath)
     
     # save trained models to correct folder
-    if trainstage == 1:
-        agent.save_model(modelpath+'random_trained/')
-    elif trainstage == 2:
-        agent.save_model(modelpath+'fully_trained/')
+    agent1.save_model(savepath)
+    agent2.save_model(savepath)
     pass

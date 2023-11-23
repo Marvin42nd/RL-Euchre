@@ -22,12 +22,14 @@ class PPOAgent(object):
 
     def __init__(self,
                  env,
+                 name,
                  gamma=0.99,
                  alpha=0.00005,
                  device=None,
                  save_path=None):
         
         self.env = env
+        self.name = name
         self.use_raw = False
         self.gamma = gamma
         self.alpha = alpha
@@ -36,50 +38,61 @@ class PPOAgent(object):
         self.n_updates_per_iteration = 5
         self.train_every = 100
 
+        self.clip = 0.2
+
         if device is None:
             self.device = torch.device('cuda:0' if torch.cuda.is_available() else 'cpu')
         else:
             self.device = device
 
         self.actor = FeedForwardNN(env.state_shape[0], env.action_num)
-        self.critic = FeedForwardNN(env.state_shape[0], env.action_num)
+        self.critic = FeedForwardNN(env.state_shape[0], 1)
 
         self.actor_optim = Adam(self.actor.parameters(), lr=self.alpha)
         self.critic_optim = Adam(self.critic.parameters(), lr=self.alpha)
+
+        self.cov_var = torch.full(size=(self.action_num,), fill_value=0.5)
+        self.cov_mat = torch.diag(self.cov_var)
+
+        self.batch_log_probs = None
 
         self.reset_batches()
 
     def reset_batches(self):
         self.batch_acts = []
-        self.batch_log_probs = []
+        if self.batch_log_probs is None:
+            self.batch_log_probs = []
+        else:
+            self.batch_log_probs = self.batch_log_probs[:self.train_every]
         self.batch_obs = []
-        self.batch_rews = []
+        self.batch_rews = [[]]
         self.batch_rtgs = []
 
     def feed(self, ts):
         (state, action, reward, next_state, done) = tuple(ts)
-        self.batch_obs.append(state)
-        self.batch_rews.append(reward)
+        self.batch_obs.append(state['obs'])
+        self.batch_rews[-1].append(reward)
+        self.batch_acts.append(action)
         if len(self.batch_obs) >= self.train_every:
             self.train()
+        if done:
+            self.batch_rews.append([])
     
     def step(self, state):
         A = self.predict_action(state)
-        # A = remove_illegal(A, state['legal_actions'])
         # select action probabilistically
         action = np.random.choice(np.arange(len(A)), p=A)
-        log_probs = np.log(A[action])
-        self.batch_acts.append(action)
-        self.batch_log_probs.append(log_probs)
+        log_prob = np.log(A[action])
+        # self.batch_acts.append(action)
+        self.batch_log_probs.append(log_prob)
         return action
     
     def eval_step(self, state): 
         A = self.predict_action(state)
-        # A = remove_illegal(A, state['legal_actions'])
         action = np.argmax(A) # take best action
-        log_probs = np.log(A[action])
-        self.batch_acts.append(action)
-        self.batch_log_probs.append(log_probs)
+        # log_probs = np.log(A[action])
+        # self.batch_acts.append(action)
+        # self.batch_log_probs.append(log_probs)
         return action, A
     
     def predict_action(self, state):
@@ -96,24 +109,32 @@ class PPOAgent(object):
                 discounted_reward = rew + discounted_reward * self.gamma
                 batch_rtgs.insert(0, discounted_reward)
         batch_rtgs = torch.tensor(batch_rtgs, dtype=torch.float)
-        return
+        return batch_rtgs
 
-    # PPO algorithm
+    # PPO algorithm 
     def train(self):
-        batch_obs, batch_acts, batch_log_probs, batch_rtgs = self.get_batch()
+        # self.batch_obs = torch.tensor(self.batch_obs, dtype=torch.float)
+        self.batch_obs = torch.tensor(np.asarray(self.batch_obs), dtype=torch.float)
+        # self.batch_acts = torch.tensor(self.batch_acts, dtype=torch.float)
+        # self.batch_log_probs = torch.tensor(self.batch_log_probs, dtype=torch.float)
+        self.batch_rtgs = self.compute_rewards_to_go(self.batch_rews) 
         # calculate advantage
-        V, _ = self.evaluate(batch_obs, batch_acts)
-        A_k = batch_rtgs - V.detach() # ALG STEP 5
+        V, _ = self.evaluate(self.batch_obs, self.batch_acts)
+        A_k = self.batch_rtgs - V # ALG STEP 5
         # normalize advantages
         A_k = (A_k - A_k.mean()) / (A_k.std() + 1e-10)
         # update network
         for _ in range(self.n_updates_per_iteration): # ALG STEP 6/7
-            V, curr_log_probs = self.evaluate(batch_obs, batch_acts)
-            ratios = torch.exp(curr_log_probs - batch_log_probs)
+            # calculate values, policies
+            V, curr_log_probs = self.evaluate(self.batch_obs, self.batch_acts)
+            ratios = torch.exp(torch.tensor(curr_log_probs - self.batch_log_probs[:self.train_every], dtype=torch.float))
             surr1 = ratios * A_k
             surr2 = torch.clamp(ratios, 1 - self.clip, 1 + self.clip) * A_k
             actor_loss = (-torch.min(surr1, surr2)).mean()
-            critic_loss = nn.MSELoss()(V, batch_rtgs)
+            actor_loss.requires_grad = True
+            loss = nn.MSELoss()
+            critic_loss = loss(torch.tensor(V), self.batch_rtgs.unsqueeze(1))
+            critic_loss.requires_grad = True
 
             self.actor_optim.zero_grad()
             actor_loss.backward(retain_graph=True)
@@ -128,20 +149,21 @@ class PPOAgent(object):
         return
     
     def evaluate(self, batch_obs, batch_acts):
-        V = self.critic(batch_obs).squeeze()
-        mean = self.actor(batch_obs)
-        dist = MultivariateNormal(mean, self.cov_mat)
-        log_probs = dist.log_prob(batch_acts)
+        with torch.no_grad():
+            V = self.critic(batch_obs).numpy()
+            mean = self.actor(batch_obs).numpy()
+
+        log_probs = np.log(mean[np.arange(len(mean)), batch_acts])
         return V, log_probs
     
     def save_model(self, path):
-        torch.save(self.actor, path+'PPO_actor.pt')
-        torch.save(self.critic, path+'PPO_critic.pt')
+        torch.save(self.actor, path+'PPO/'+self.name+'_actor.pt')
+        torch.save(self.critic, path+'PPO/'+self.name+'_critic.pt')
 
     def load_model(self, path):
-        self.actor = torch.load(path+'PPO_actor.pt')
+        self.actor = torch.load(path+'PPO/'+self.name+'_actor.pt')
         self.actor.eval()
-        self.critic = torch.load(path+'PPO_critic.pt')
+        self.critic = torch.load(path+'PPO/'+self.name+'_critic.pt')
         self.critic.eval()
     
 class FeedForwardNN(nn.Module):

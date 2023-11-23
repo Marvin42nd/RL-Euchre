@@ -286,14 +286,14 @@ class NFSPAgent(object):
         return ce_loss
     
     def load_model(self, path):
-        self.policy_network.load_state_dict(torch.load(path+'NFSP_policynet.pt'))
-        self._rl_agent.q_estimator.qnet.load_state_dict(torch.load(path+'NFSP_qnet.pt'))
-        self._rl_agent.target_estimator.qnet.load_state_dict(torch.load(path+'NFSP_targetnet.pt'))
+        self.policy_network.load_state_dict(torch.load(path+'NFSP/'+self._scope+'_policynet.pt'))
+        self._rl_agent.q_estimator.qnet.load_state_dict(torch.load(path+'NFSP/'+self.scope+'_qnet.pt'))
+        self._rl_agent.target_estimator.qnet.load_state_dict(torch.load(path+'NFSP/'+self._scope+'_targetnet.pt'))
     
     def save_model(self, path):
-        torch.save(self._rl_agent.q_estimator.qnet.state_dict(), path+'NFSP_qnet.pt')
-        torch.save(self._rl_agent.target_estimator.qnet.state_dict(), path+'NFSP_targetnet.pt')
-        torch.save(self.policy_network.state_dict(), path+'NFSP_policynet.pt')
+        torch.save(self._rl_agent.q_estimator.qnet.state_dict(), path+'NFSP/'+self.scope+'_qnet.pt')
+        torch.save(self._rl_agent.target_estimator.qnet.state_dict(), path+'NFSP/'+self.scope+'_targetnet.pt')
+        torch.save(self.policy_network.state_dict(), path+'NFSP/'+self.scope+'_policynet.pt')
 
     def get_state_dict(self):
         ''' Get the state dict to save models
