@@ -74,13 +74,14 @@ def test_performance(env, numGames=20):
     return gamesWon/numGames*100, lossPointsAvg
 
 if __name__ == '__main__':
-    modelpath = 'experiments/'
-    env = rlcard.make('euchre')
-
+    # hyperparameters
     agent_choice = 'NFSP'
     trainstage = 2
     episodes = 50000
     check_every = 1000
+
+    modelpath = 'experiments/'
+    env = rlcard.make('euchre')
 
     if agent_choice == 'DQN':
         agent = DQNAgent('a1',
@@ -100,13 +101,13 @@ if __name__ == '__main__':
     if trainstage == 1:
         env.set_agents([agent, RandomAgent(env.action_num),
                         agent, RandomAgent(env.action_num)])
+        train_agent(env, agent, agent_choice, episodes, check_every, modelpath+'random_trained/')
     elif trainstage == 2:
         agent.load_model(modelpath+'random_trained/')
         env.set_agents([agent, EuchreRuleAgent(),
                         agent, EuchreRuleAgent()])
+        train_agent(env, agent, agent_choice, episodes, check_every, modelpath+'fully_trained/')
     
-    train_agent(env, agent, agent_choice, episodes, check_every, modelpath)
-
     if trainstage == 1:
         agent.save_model(modelpath+'random_trained/')
     elif trainstage == 2:

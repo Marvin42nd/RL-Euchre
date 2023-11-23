@@ -33,42 +33,40 @@ def run_games(env, numGames=20):
             gamesWon += 1 # log of games team 1 has won
         else:
             lossPoints.append(t1score)
-    # get average points for lost games
-    # lossPointsAvg = sum(lossPoints) / len(lossPoints)
 
-    return t1score, t2score#, gamesWon/numGames*100, lossPointsAvg
+    return t1score, t2score
 
-# pit agents against each other, plots score results -- not super useful
-def test_competetive(env):
+# # pit agents against each other, plots score results -- not super useful
+# def test_competetive(env):
     
-    t1, t2 = run_games(env, 20)
+#     t1, t2 = run_games(env, 20)
 
-    # print(f'Team 1 win average: {winAvg}%')
-    # print(f'Average score in lost games: {lossAvg}')
-    plt.plot(np.arange(len(t1)), t1, label='Team 1')
-    plt.plot(np.arange(len(t2)), t2, label='Team 2')
-    plt.legend()
-    plt.show()
-    return
+#     # print(f'Team 1 win average: {winAvg}%')
+#     # print(f'Average score in lost games: {lossAvg}')
+#     plt.plot(np.arange(len(t1)), t1, label='Team 1')
+#     plt.plot(np.arange(len(t2)), t2, label='Team 2')
+#     plt.legend()
+#     plt.show()
+#     return
 
-# prints matrix of bracket results
-def comp_perf_matrix(matrix, agentnames):
-    print('T1\t T2')
-    line = '\t| '
-    for j in agentnames:
-        line += j + '\t| '
-    print(line)
-    for i,a in enumerate(agentnames):
-        line = a + '\t| '
-        for j,v in enumerate(matrix[i]):
-            line += str(round(v,2)) + '\t| '
-        print(line)
+# # prints matrix of bracket results
+# def comp_perf_matrix(matrix, agentnames):
+#     print('T1\t T2')
+#     line = '\t| '
+#     for j in agentnames:
+#         line += j + '\t| '
+#     print(line)
+#     for i,a in enumerate(agentnames):
+#         line = a + '\t| '
+#         for j,v in enumerate(matrix[i]):
+#             line += str(round(v,2)) + '\t| '
+#         print(line)
 
-def coll_perf_matrix(matrix, agentnames):
-    print('\t\t| Rand\t| Human |')
-    for i,v in enumerate(matrix):
-        print(agentnames[i] + '  \t| ' + str(round(v[0],2)) + '\t| ' + str(round(v[1])) + '\t|')
-    return
+# def coll_perf_matrix(matrix, agentnames):
+#     print('\t\t| Rand\t| Human |')
+#     for i,v in enumerate(matrix):
+#         print(agentnames[i] + '  \t| ' + str(round(v[0],2)) + '\t| ' + str(round(v[1])) + '\t|')
+#     return
 
 def get_bracket_scores(t1score, t2score):
     winrate = len([m for m,n in zip(t1score,t2score) if m > n]) / len(t1score) * 100
@@ -111,7 +109,7 @@ def competetive_bracket(env, agents:list, agentnames:list):
     # comp_perf_matrix(bracket['ptavg'], agentnames)
 
     # plot performance matrices
-    fig, ax = plt.subplots(2,1)
+    fig, ax = plt.subplots(2,1, figsize=(8,8))
     ax[0].axis('tight'); ax[1].axis('tight')
     ax[0].axis('off'); ax[1].axis('off')
 
@@ -121,7 +119,7 @@ def competetive_bracket(env, agents:list, agentnames:list):
                           cellColours=plt.cm.viridis(norm(winfill)),
                           colLabels=np.flip(t2names),
                           rowLabels=t1names,
-                          loc='center')
+                          bbox=[0,0,1,1])
     ax[0].set_title('Win Percentage (/20)')
 
     norm = plt.Normalize(-10,10)
@@ -130,12 +128,13 @@ def competetive_bracket(env, agents:list, agentnames:list):
                           cellColours=plt.cm.viridis(norm(lossfill)),
                           colLabels=np.flip(t2names),
                           rowLabels=t1names,
-                          loc='center')
+                          bbox=[0,0,1,1])
     ax[1].set_title('Average Score in Lost Games')
     fig.tight_layout()
     plt.show()
     return
 
+# two different models collaborating against baselines
 def collaborative_bracket(env, agents:list, agentnames:list):
     bsize = comb(len(agents), 2) # nC2, team pair
     bracket = {'winrate':np.zeros((bsize,2)),
@@ -154,19 +153,41 @@ def collaborative_bracket(env, agents:list, agentnames:list):
                 t1score, t2score = run_games(env)
 
                 winrate, lossptavg = get_bracket_scores(t1score, t2score)
-                bracket['winrate'][id,k] = winrate
-                bracket['ptavg'][id,k] = lossptavg
+                bracket['winrate'][id,k] = round(winrate, 2)
+                bracket['ptavg'][id,k] = round(lossptavg, 2)
             id += 1
-    print('\n|| Collaborative Bracket ||')
-    print('\nWINRATES:')
-    coll_perf_matrix(bracket['winrate'], combos)
-    print('\nLOST GAME POINT AVERAGES:')
-    coll_perf_matrix(bracket['ptavg'], combos)
+    # print('\n|| Collaborative Bracket ||')
+    # print('\nWINRATES:')
+    # coll_perf_matrix(bracket['winrate'], combos)
+    # print('\nLOST GAME POINT AVERAGES:')
+    # coll_perf_matrix(bracket['ptavg'], combos)
+
+    fig, ax = plt.subplots(1,2, figsize=(12,6))
+
+    norm = plt.Normalize(0,100)
+    winrate = ax[0].table(cellText=bracket['winrate'],
+                          cellColours=plt.cm.viridis(norm(bracket['winrate'])),
+                          colLabels=['vs Random', 'vs Human'],
+                          rowLabels=combos,
+                          bbox=[0,0,1,1])
+    ax[0].set_title('Win Percentage (/20)')
+
+    norm = plt.Normalize(0,10)
+    losspts = ax[1].table(bracket['ptavg'], 
+                          cellColours=plt.cm.viridis(norm(bracket['ptavg'])),
+                          colLabels=['vs Random', 'vs Human'],
+                          rowLabels=combos,
+                          bbox=[0,0,1,1])
+    ax[1].set_title('Average Score in Lost Games')
+    ax[0].axis('tight'); ax[1].axis('tight')
+    ax[0].axis('off'); ax[1].axis('off')
+    fig.tight_layout()
+    plt.show()
     return
     
 
 if __name__ == '__main__':
-    modelpath = 'experiments/'
+    modelpath = 'experiments/random_trained/'
     # create environment
     env = rlcard.make('euchre')
 
@@ -197,5 +218,5 @@ if __name__ == '__main__':
     # test_competetive(env)
     
     competetive_bracket(env, agents, agentnames)
-    # collaborative_bracket(env, agents, agentnames)
+    collaborative_bracket(env, agents, agentnames)
     pass
