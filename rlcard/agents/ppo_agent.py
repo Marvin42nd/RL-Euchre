@@ -135,13 +135,13 @@ class PPOAgent(object):
         return V, log_probs
     
     def save_model(self, path):
-        torch.save(self.actor, path+'ppo_actor.pt')
-        torch.save(self.critic, path+'ppo_critic.pt')
+        torch.save(self.actor, path+'PPO_actor.pt')
+        torch.save(self.critic, path+'PPO_critic.pt')
 
     def load_model(self, path):
-        self.actor = torch.load(path+'ppo_actor.pt')
+        self.actor = torch.load(path+'PPO_actor.pt')
         self.actor.eval()
-        self.critic = torch.load(path+'ppo_critic.pt')
+        self.critic = torch.load(path+'PPO_critic.pt')
         self.critic.eval()
     
 class FeedForwardNN(nn.Module):

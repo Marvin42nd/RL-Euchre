@@ -98,16 +98,19 @@ if __name__ == '__main__':
     elif agent_choice == 'PPO':
         agent = PPOAgent(env)
 
+    # set agents, train
     if trainstage == 1:
         env.set_agents([agent, RandomAgent(env.action_num),
                         agent, RandomAgent(env.action_num)])
         train_agent(env, agent, agent_choice, episodes, check_every, modelpath+'random_trained/')
+   
     elif trainstage == 2:
         agent.load_model(modelpath+'random_trained/')
         env.set_agents([agent, EuchreRuleAgent(),
                         agent, EuchreRuleAgent()])
         train_agent(env, agent, agent_choice, episodes, check_every, modelpath+'fully_trained/')
     
+    # save trained models to correct folder
     if trainstage == 1:
         agent.save_model(modelpath+'random_trained/')
     elif trainstage == 2:
