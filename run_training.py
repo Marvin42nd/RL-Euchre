@@ -9,6 +9,7 @@ import rlcard
 from rlcard.agents.dqn_agent_pytorch import DQNAgent
 from rlcard.agents.nfsp_agent_pytorch import NFSPAgent
 from rlcard.agents.ppo_agent import PPOAgent
+from rlcard.agents.tabular_q_agent import TabularQLearningAgent
 from rlcard.agents import RandomAgent
 from rlcard.agents.human_agents.euchre_rule_agent import EuchreRuleAgent
 from rlcard.utils import tournament
@@ -36,13 +37,13 @@ def train_agent(env, agents, agentname, episodes, testEvery, savepath):
     ax[0].set_title('Winrates')
     ax[0].set_xlabel('Episode')
     ax[0].set_ylabel('Winrate (%)')
-    ax[0].set_yticks(np.arange(0,100,10))
+    ax[0].set_yticks(np.arange(0,110,10))
     ax[0].grid(visible=True)
     ax[1].plot(trainep, trainstats['lossavg'])
     ax[1].set_title('Loss Pts Average')
     ax[1].set_xlabel('Episode')
     ax[1].set_ylabel('Avg Points in Lost Games')
-    ax[1].set_yticks(np.arange(0,10,1))
+    ax[1].set_yticks(np.arange(0,11,1))
     ax[1].grid(visible=True)
     fig.suptitle(f'{agentname} Training')
     fig.tight_layout()
@@ -79,20 +80,20 @@ def test_performance(env, numGames=20):
 
 if __name__ == '__main__':
     # picking agent: either change agent_choice or pass from command line
-    agent_choice = None
+    agent_choice = 'PPO'
     if agent_choice is None:
         agent_choice = sys.argv[1]
     print('Using Agent:', agent_choice)
 
-    # trainstage: False = train on random, True = train on human
-    trainstage2 = None
+    # trainstage: 0 = train on random, 1 = train on human
+    trainstage2 = 0
     if trainstage2 is None:
-        trainstage2 = sys.argv[2]
+        trainstage2 = bool(int(sys.argv[2]))
     print(f"Training Stage: {'Human' if trainstage2 else 'Random'}")
     
     # other hyperparameters for 
     episodes = 1000
-    check_every = 1000
+    check_every = 100000
     path = 'experiments/'
 
     if trainstage2: # human training
