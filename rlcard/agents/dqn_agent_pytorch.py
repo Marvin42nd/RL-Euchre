@@ -54,7 +54,7 @@ class DQNAgent(object):
                  batch_size=32,
                  action_num=2,
                  state_shape=None,
-                 train_every=1,
+                 train_every=20,
                  mlp_layers=None,
                  learning_rate=0.00005,
                  device=None):
@@ -242,8 +242,10 @@ class DQNAgent(object):
                    path+'DQN/'+self.scope+'_targetnet.pt')
 
     def load_model(self, path):
-        self.q_estimator.qnet.load_state_dict(torch.load(path+'DQN/'+self.scope+'_qnet.pt'))
-        self.target_estimator.qnet.load_state_dict(torch.load(path+'DQN/'+self.scope+'_targetnet.pt'))
+        self.q_estimator.qnet.load_state_dict(torch.load(path+'DQN/'+self.scope+'_qnet.pt',
+                                                         map_location=torch.device('cpu')))
+        self.target_estimator.qnet.load_state_dict(torch.load(path+'DQN/'+self.scope+'_targetnet.pt',
+                                                              map_location=torch.device('cpu')))
         self.q_estimator.qnet.eval()
         self.target_estimator.qnet.eval()
 

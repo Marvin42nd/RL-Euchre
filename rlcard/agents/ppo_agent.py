@@ -34,9 +34,9 @@ class PPOAgent(object):
         self.gamma = gamma
         self.alpha = alpha
         self.action_num = env.action_num
-        self.timesteps_per_batch = 4800
+        # self.timesteps_per_batch = 4800
         self.n_updates_per_iteration = 5
-        self.train_every = 100
+        self.train_every = 20
 
         self.clip = 0.2
 

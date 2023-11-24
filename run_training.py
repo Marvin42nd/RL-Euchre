@@ -14,6 +14,8 @@ from rlcard.agents import RandomAgent
 from rlcard.agents.human_agents.euchre_rule_agent import EuchreRuleAgent
 from rlcard.utils import tournament
 
+from rlcard.agents.testing_dqn_agent import New_DQN_Agent
+
 # main training loop for the agents
 def train_agent(env, agents, agentname, episodes, testEvery, savepath):
     trainstats = {'winrate':[], 'lossavg':[]}
@@ -80,7 +82,7 @@ def test_performance(env, numGames=20):
 
 if __name__ == '__main__':
     # picking agent: either change agent_choice or pass from command line
-    agent_choice = 'PPO'
+    agent_choice = 'DQN'
     if agent_choice is None:
         agent_choice = sys.argv[1]
     print('Using Agent:', agent_choice)
@@ -92,9 +94,9 @@ if __name__ == '__main__':
     print(f"Training Stage: {'Human' if trainstage2 else 'Random'}")
     
     # other hyperparameters for 
-    episodes = 1000
-    check_every = 100000
-    path = 'experiments/'
+    episodes = 50000
+    check_every = 1000
+    path = 'testing/'
 
     if trainstage2: # human training
         loadpath = path+'random_trained/'
@@ -129,6 +131,9 @@ if __name__ == '__main__':
     elif agent_choice == 'PPO':
         agent1 = PPOAgent(env, 'a1')
         agent2 = PPOAgent(env, 'a2')
+    elif agent_choice == 'ndqn':
+        agent1 = New_DQN_Agent(env, 'a1')
+        agent2 = New_DQN_Agent(env, 'a2')
 
     # set agents, train
     if not trainstage2:

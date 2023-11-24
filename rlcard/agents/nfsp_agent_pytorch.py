@@ -50,7 +50,7 @@ class NFSPAgent(object):
                  reservoir_buffer_capacity=int(1e6),
                  anticipatory_param=0.1,
                  batch_size=256,
-                 train_every=1,
+                 train_every=20,
                  rl_learning_rate=0.1,
                  sl_learning_rate=0.005,
                  min_buffer_size_to_learn=1000,
@@ -62,7 +62,7 @@ class NFSPAgent(object):
                  q_epsilon_end=0,
                  q_epsilon_decay_steps=int(1e6),
                  q_batch_size=256,
-                 q_train_every=1,
+                 q_train_every=50,
                  q_mlp_layers=None,
                  evaluate_with='average_policy',
                  device=None):

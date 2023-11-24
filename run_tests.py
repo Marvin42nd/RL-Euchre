@@ -114,8 +114,8 @@ def competetive_bracket(env, agents:list, agentnames:list):
     ax[0].axis('off'); ax[1].axis('off')
 
     norm = plt.Normalize(-100,100)
-    winfill = np.flip(bracket['winrate'], axis=1)
-    winrate = ax[0].table(cellText=winfill,
+    winfill = np.flip(bracket['winrate'], axis=1)#.astype(str)
+    winrate = ax[0].table(cellText=winfill,#+str('%'),
                           cellColours=plt.cm.viridis(norm(winfill)),
                           colLabels=np.flip(t2names),
                           rowLabels=t1names,
@@ -198,14 +198,14 @@ if __name__ == '__main__':
                     device='cpu')
     dqn.load_model(modelpath)
 
-    nfsp = NFSPAgent('a2',
+    nfsp = NFSPAgent('a1',
                       action_num=env.action_num,
                       state_shape=env.state_shape,
                       hidden_layers_sizes=[64,64],
                       q_mlp_layers=[64,64])
     # nfsp.load_model(modelpath)
 
-    ppo = PPOAgent(env)
+    ppo = PPOAgent(env, 'a1')
     ppo.load_model(modelpath)
 
     rules = EuchreRuleAgent()
