@@ -1,0 +1,11 @@
+# Hand1,Hand2,Hand3,Hand4,Hand5,Hand6,Trump,Flipped,LeadSuit,Center1,Center2,Center3,Center4,Action
+S9,DT,CA,CQ,CJ,None,None,HQ,None,QC,JH,KC,9C,pass
+S9,DT,CA,CQ,CJ,None,H,None,None,QC,JH,KC,9C,CQ
+S9,DT,CA,CJ,None,None,H,None,H,AH,9H,TH,AC,CA
+S9,DT,CJ,None,None,None,H,None,D,AD,TC,QH,TD,DT
+S9,CJ,None,None,None,None,H,None,S,JS,9S,TS,AS,S9
+CJ,None,None,None,None,None,H,None,S,QS,KS,JC,JD,CJ
+None,None,None,None,None,None,None,None,None,None,None,None,None,None
+None,None,None,None,None,None,None,None,None,None,None,None,None,None
+None,None,None,None,None,None,None,None,None,None,None,None,None,None
+None,None,None,None,None,None,None,None,None,None,None,None,None,None

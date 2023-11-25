@@ -9,9 +9,7 @@ class EuchreJudger(object):
         center_cards = game.center
         trump = game.trump
         leader = game.current_player
-        if game.get_teammate(leader) == game.alone:
-            leader = (leader+1)%4
-        player_order = self._get_player_order(leader, game)
+        player_order = self._get_player_order(leader)
         center_cards = {}
         for i,p in enumerate(player_order):
             center_cards[p] = game.center[i]
@@ -55,21 +53,13 @@ class EuchreJudger(object):
     def judge_hand(self, game):
         team_1_score = game.score[0] + game.score[2]
         if team_1_score == 5:
-            if game.alone in [0,2]:
-                return [0,2], 5
             return [0,2], 2
         elif team_1_score >= 3:
-            if game.calling_player in [1,3]: # team 2 got euchred
-                return [0,2], 2
             return [0,2], 1
         elif team_1_score == 0:
-            if game.alone in [1,3]:
-                return [1,3], 5
             return [1,3], 2
         else:
-            if game.calling_player in [0,2]: # team 1 got euchred
-                return [1,3], 2
             return [1,3], 1
 
-    def _get_player_order(self, leader, game):
-        return [(i+leader)%4 for i in range(4) if game.get_teammate(i+leader) != game.alone]
+    def _get_player_order(self, leader):
+        return [(i+leader)%4 for i in range(4)]

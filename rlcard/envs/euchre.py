@@ -10,7 +10,7 @@ class EuchreEnv(Env):
         self.name = "euchre"
 
         self.actions = ACTION_LIST
-        self.state_shape = [39] # [len(self.actions)]
+        self.state_shape = [37] # [len(self.actions)] 48
         super().__init__(config)
 
     def _extract_state(self, state):
@@ -28,7 +28,7 @@ class EuchreEnv(Env):
                 return [0]
             if len(s) == 1:
                 return [suit[s]]
-            return [ACTION_SPACE[s]-10]
+            return [ACTION_SPACE[s]-5]
 
         state['legal_actions'] = self._get_legal_actions()
         state['raw_legal_actions'] = self.game.get_legal_actions()
@@ -37,6 +37,7 @@ class EuchreEnv(Env):
         obs += get_card_index(state['trump'])
         obs += get_card_index(state['flipped'])
         obs += get_card_index(state['lead_suit'])
+
         # if state['trump'] is not None:
         #     obs += [ vec(state['trump']) ]
         # else:
@@ -49,15 +50,6 @@ class EuchreEnv(Env):
         #     obs += [ vec(state['lead_suit']) ]
         # else:
         #     obs += [ np.array([-1]) ]
-        if state['calling_player'] is not None:
-            obs += [ [state['calling_player']] ]
-        else:
-            obs += [ np.array([-1]) ]
-        if state['alone'] is not None:
-            obs += [ [state['alone']] ]
-        else:
-            obs += [ np.array([-1]) ]
-
         obs += [get_card_index(c) for c in state['hand']]
         obs += [0 for _ in range(6-len(state['hand']))]
         obs += [get_card_index(c.get_index()) for c in state['center']]
