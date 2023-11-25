@@ -17,16 +17,17 @@ from rlcard.utils import tournament
 from rlcard.agents.testing_dqn_agent import New_DQN_Agent
 
 # main training loop for the agents
-def train_agent(env, agents, agentname, episodes, testEvery, savepath):
+def train_agent(env, agent, agentname, episodes, testEvery, savepath):
     trainstats = {'winrate':[], 'lossavg':[]}
     trainep = []
-    for i in range(episodes):
+    for i in range(episodes+1):
         trajectories, payoffs = env.run(is_training=True)
         for ts1, ts2 in zip(trajectories[0], trajectories[2]):
-            agents[0].feed(ts1)
-            agents[1].feed(ts2)
+            agent.feed(ts1)
+            agent.feed(ts2)
 
         if i % testEvery == 0:
+            print(f'\nTesting: Episode {i}')
             winPercent, lossAvg = test_performance(env)
             # log results
             trainstats['winrate'].append(winPercent)
@@ -50,7 +51,7 @@ def train_agent(env, agents, agentname, episodes, testEvery, savepath):
     fig.suptitle(f'{agentname} Training')
     fig.tight_layout()
     plt.savefig(savepath+agentname+'/trainstats.png')
-    # plt.show()
+    plt.show()
     plt.close()
 
     # agent.save_model(savepath)
@@ -88,14 +89,14 @@ if __name__ == '__main__':
     print('Using Agent:', agent_choice)
 
     # trainstage: 0 = train on random, 1 = train on human
-    trainstage2 = 0
+    trainstage2 = 1
     if trainstage2 is None:
         trainstage2 = bool(int(sys.argv[2]))
     print(f"Training Stage: {'Human' if trainstage2 else 'Random'}")
     
     # other hyperparameters for 
-    episodes = 50000
-    check_every = 1000
+    episodes = 30000
+    check_every = 100
     path = 'testing/'
 
     if trainstage2: # human training
@@ -109,45 +110,51 @@ if __name__ == '__main__':
     env = rlcard.make('euchre')
 
     if agent_choice == 'DQN':
-        agent1 = DQNAgent('a1', 
+        agent = DQNAgent('a1', 
                           action_num=env.action_num, 
                           state_shape=env.state_shape, 
-                          mlp_layers=[64,64])
-        agent2 = DQNAgent('a2', 
-                          action_num=env.action_num, 
-                          state_shape=env.state_shape, 
-                          mlp_layers=[64,64])
+                          mlp_layers=[64,64],
+                          batch_size=200,
+                          train_every=10,
+                          update_target_estimator_every=500)
+        # agent2 = DQNAgent('a2', 
+        #                   action_num=env.action_num, 
+        #                   state_shape=env.state_shape, 
+        #                   mlp_layers=[64,64],
+        #                   batch_size=200,
+        #                   train_every=10,
+        #                   update_target_estimator_every=500)
     elif agent_choice == 'NFSP':
-        agent1 = NFSPAgent('a1',
+        agent = NFSPAgent('a1',
                           action_num=env.action_num,
                           state_shape=env.state_shape,
                           hidden_layers_sizes=[64,64],
                           q_mlp_layers=[64,64])
-        agent2 = NFSPAgent('a2',
-                          action_num=env.action_num,
-                          state_shape=env.state_shape,
-                          hidden_layers_sizes=[64,64],
-                          q_mlp_layers=[64,64])
+        # agent2 = NFSPAgent('a2',
+        #                   action_num=env.action_num,
+        #                   state_shape=env.state_shape,
+        #                   hidden_layers_sizes=[64,64],
+        #                   q_mlp_layers=[64,64])
     elif agent_choice == 'PPO':
-        agent1 = PPOAgent(env, 'a1')
-        agent2 = PPOAgent(env, 'a2')
+        agent = PPOAgent(env, 'a1')
+        # agent2 = PPOAgent(env, 'a2')
     elif agent_choice == 'ndqn':
-        agent1 = New_DQN_Agent(env, 'a1')
-        agent2 = New_DQN_Agent(env, 'a2')
+        agent = New_DQN_Agent(env, 'a1')
+        # agent2 = New_DQN_Agent(env, 'a2')
 
     # set agents, train
     if not trainstage2:
-        env.set_agents([agent1, RandomAgent(env.action_num),
-                        agent2, RandomAgent(env.action_num)])
+        env.set_agents([agent, RandomAgent(env.action_num),
+                        agent, RandomAgent(env.action_num)])
     else:
-        agent1.load_model(loadpath)
-        agent2.load_model(loadpath)
-        env.set_agents([agent1, EuchreRuleAgent(),
-                        agent2, EuchreRuleAgent()])
+        # agent1.load_model(loadpath)
+        # agent2.load_model(loadpath)
+        env.set_agents([agent, EuchreRuleAgent(),
+                        agent, EuchreRuleAgent()])
         
-    train_agent(env, [agent1, agent2], agent_choice, episodes, check_every, savepath)
+    train_agent(env, agent, agent_choice, episodes, check_every, savepath)
     
     # save trained models to correct folder
-    agent1.save_model(savepath)
-    agent2.save_model(savepath)
+    agent.save_model(savepath)
+    # agent2.save_model(savepath)
     pass

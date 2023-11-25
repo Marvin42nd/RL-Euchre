@@ -51,10 +51,10 @@ class DQNAgent(object):
                  epsilon_start=1.0,
                  epsilon_end=0.1,
                  epsilon_decay_steps=20000,
-                 batch_size=32,
+                 batch_size=1000,
                  action_num=2,
                  state_shape=None,
-                 train_every=20,
+                 train_every=40,
                  mlp_layers=None,
                  learning_rate=0.00005,
                  device=None):
@@ -94,6 +94,8 @@ class DQNAgent(object):
         self.action_num = action_num
         self.train_every = train_every
 
+        self.eps = 0.4
+
         # Torch device
         if device is None:
             self.device = torch.device('cuda:0' if torch.cuda.is_available() else 'cpu')
@@ -129,7 +131,7 @@ class DQNAgent(object):
         (state, action, reward, next_state, done) = tuple(ts)
         self.feed_memory(state['obs'], action, reward, next_state['obs'], done)
         self.total_t += 1
-        tmp = self.total_t - self.replay_memory_init_size
+        tmp = self.total_t - self.batch_size
         if tmp>=0 and tmp%self.train_every == 0:
             self.train()
 
@@ -172,11 +174,13 @@ class DQNAgent(object):
         Returns:
             q_values (numpy.array): a 1-d array where each entry represents a Q value
         '''
-        epsilon = self.epsilons[min(self.total_t, self.epsilon_decay_steps-1)]
-        A = np.ones(self.action_num, dtype=float) * epsilon / self.action_num
+        # epsilon = self.epsilons[min(self.total_t, self.epsilon_decay_steps-1)]
+        # A = np.ones(self.action_num, dtype=float) * epsilon / self.action_num
+        A = np.ones(self.action_num, dtype=float) * self.eps / self.action_num
         q_values = self.q_estimator.predict_nograd(np.expand_dims(state, 0))[0]
         best_action = np.argmax(q_values)
-        A[best_action] += (1.0 - epsilon)
+        # A[best_action] += (1.0 - epsilon)
+        A[best_action] += (1.0 - self.eps)
         return A
 
     def train(self):
