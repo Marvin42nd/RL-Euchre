@@ -4,6 +4,8 @@ Code for training Euchre agents and saving their models
 
 import numpy as np
 import matplotlib.pyplot as plt
+import pandas as pd
+import os
 import sys
 import rlcard
 from rlcard.agents.dqn_agent_pytorch import DQNAgent
@@ -13,6 +15,7 @@ from rlcard.agents.tabular_q_agent import TabularQLearningAgent
 from rlcard.agents import RandomAgent
 from rlcard.agents.human_agents.euchre_rule_agent import EuchreRuleAgent
 from rlcard.utils import tournament
+from Plotter import plotter
 
 from rlcard.agents.testing_dqn_agent import New_DQN_Agent
 
@@ -32,29 +35,12 @@ def train_agent(env, agents, agentname, episodes, testEvery, savepath):
             trainstats['winrate'].append(winPercent)
             trainstats['lossavg'].append(lossAvg)
             trainep.append(i)
-
-    # plot results
-    fig, ax = plt.subplots(2,1, figsize=(10,10))
-    ax[0].plot(trainep, trainstats['winrate'])
-    ax[0].set_title('Winrates')
-    ax[0].set_xlabel('Episode')
-    ax[0].set_ylabel('Winrate (%)')
-    ax[0].set_yticks(np.arange(0,110,10))
-    ax[0].grid(visible=True)
-    ax[1].plot(trainep, trainstats['lossavg'])
-    ax[1].set_title('Loss Pts Average')
-    ax[1].set_xlabel('Episode')
-    ax[1].set_ylabel('Avg Points in Lost Games')
-    ax[1].set_yticks(np.arange(0,11,1))
-    ax[1].grid(visible=True)
-    fig.suptitle(f'{agentname} Training')
-    fig.tight_layout()
-    plt.savefig(savepath+agentname+'/trainstats.png')
-    # plt.show()
-    plt.close()
-
-    # agent.save_model(savepath)
+    pd.DataFrame(trainstats).to_excel(savepath+f'/Training results Team 1 {agentname}.xlsx')
     return
+
+
+plotter('C:/Users/saad_/OneDrive/Desktop/Euchre Latest/rl-euchre/testing/random_trained')
+
 
 # evaluating agent performance
 def test_performance(env, numGames=20):
@@ -94,8 +80,8 @@ if __name__ == '__main__':
     print(f"Training Stage: {'Human' if trainstage2 else 'Random'}")
     
     # other hyperparameters for 
-    episodes = 50000
-    check_every = 1000
+    episodes = 500
+    check_every = 10
     path = 'testing/'
 
     if trainstage2: # human training
