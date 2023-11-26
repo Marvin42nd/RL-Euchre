@@ -18,6 +18,8 @@ from rlcard.agents.human_agents.euchre_rule_agent import EuchreRuleAgent
 from rlcard.utils import tournament
 from Plotter import plotter
 
+from rlcard.agents.testing_dqn_agent import New_DQN_Agent
+
 # main training loop for the agents
 def train_agent(env, agent, agentname, episodes, testEvery, savepath):
     trainstats = {'winrate':[], 'lossavg':[]}
@@ -39,7 +41,6 @@ def train_agent(env, agent, agentname, episodes, testEvery, savepath):
     pd.DataFrame(trainstats).to_excel(savepath+f'/Training results Team 1 {agentname}.xlsx')
     return
 
-<<<<<<< HEAD
 def test_performance_hands(env, numHands=20):
     gamesWon = 0; lossPoints = []
     for i in range(numHands):
@@ -53,11 +54,8 @@ def test_performance_hands(env, numHands=20):
     lossPointsAvg = sum(lossPoints) / max(len(lossPoints), 1)
 
     return gamesWon/numHands*100, lossPointsAvg
-=======
 
 plotter('C:/Users/saad_/OneDrive/Desktop/Euchre Latest/rl-euchre/testing/random_trained')
-
->>>>>>> 69106b4ec65913664e9d62238d3bd11dde65a21b
 
 # evaluating agent performance
 def test_performance(env, numGames=20):
@@ -99,13 +97,8 @@ if __name__ == '__main__':
     print(f"Training Stage: {'Human' if trainstage2 else 'Random'}")
     
     # other hyperparameters for 
-<<<<<<< HEAD
     episodes = 500000
     check_every = 2000
-=======
-    episodes = 500
-    check_every = 10
->>>>>>> 69106b4ec65913664e9d62238d3bd11dde65a21b
     path = 'testing/'
 
     if trainstage2: # human training
