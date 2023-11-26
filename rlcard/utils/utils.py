@@ -372,7 +372,7 @@ def assign_task(task_num, process_num):
     per_tasks[0] += (task_num % process_num)
     return per_tasks
 
-def tournament(env, num):
+def tournament(env, num, dealer=0):
     ''' Evaluate he performance of the agents in the environment
 
     Args:
@@ -385,7 +385,7 @@ def tournament(env, num):
     payoffs = [0 for _ in range(env.player_num)]
     counter = 0
     while counter < num:
-        _, _payoffs = env.run(is_training=False)
+        _, _payoffs = env.run(is_training=False, dealer=dealer)
         if isinstance(_payoffs, list):
             for _p in _payoffs:
                 for i, _ in enumerate(payoffs):

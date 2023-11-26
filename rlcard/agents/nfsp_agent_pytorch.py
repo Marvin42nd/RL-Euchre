@@ -286,9 +286,12 @@ class NFSPAgent(object):
         return ce_loss
     
     def load_model(self, path):
-        self.policy_network.load_state_dict(torch.load(path+'NFSP/'+self._scope+'_policynet.pt'))
-        self._rl_agent.q_estimator.qnet.load_state_dict(torch.load(path+'NFSP/'+self._scope+'_qnet.pt'))
-        self._rl_agent.target_estimator.qnet.load_state_dict(torch.load(path+'NFSP/'+self._scope+'_targetnet.pt'))
+        self.policy_network.load_state_dict(torch.load(path+'NFSP/'+self._scope+'_policynet.pt',
+                                                       map_location=torch.device('cpu')))
+        self._rl_agent.q_estimator.qnet.load_state_dict(torch.load(path+'NFSP/'+self._scope+'_qnet.pt',
+                                                                   map_location=torch.device('cpu')))
+        self._rl_agent.target_estimator.qnet.load_state_dict(torch.load(path+'NFSP/'+self._scope+'_targetnet.pt',
+                                                                        map_location=torch.device('cpu')))
     
     def save_model(self, path):
         torch.save(self._rl_agent.q_estimator.qnet.state_dict(), path+'NFSP/'+self._scope+'_qnet.pt')

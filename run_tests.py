@@ -187,7 +187,7 @@ def collaborative_bracket(env, agents:list, agentnames:list):
     
 
 if __name__ == '__main__':
-    modelpath = 'experiments/random_trained/'
+    modelpath = 'testing/fully_trained/'
     # create environment
     env = rlcard.make('euchre')
 
@@ -203,7 +203,7 @@ if __name__ == '__main__':
                       state_shape=env.state_shape,
                       hidden_layers_sizes=[64,64],
                       q_mlp_layers=[64,64])
-    # nfsp.load_model(modelpath)
+    nfsp.load_model(modelpath)
 
     ppo = PPOAgent(env, 'a1')
     ppo.load_model(modelpath)

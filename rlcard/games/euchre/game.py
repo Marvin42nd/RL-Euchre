@@ -16,13 +16,13 @@ class EuchreGame(object):
         self.num_players = 4
         self.payoffs = [0 for _ in range(self.num_players)]
 
-    def init_game(self):
+    def init_game(self, dealer=0):
         self.payoffs = [0 for _ in range(self.num_players)]
 
         self.judge = Judger()
 
         self.dealer = Dealer()
-        self.dealer_player_id = random.randrange(0, self.num_players)
+        self.dealer_player_id = dealer #random.randrange(0, self.num_players)
         self.players = [Player(i) for i in range(self.num_players)]
 
         for player in self.players:

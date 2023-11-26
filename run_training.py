@@ -5,6 +5,7 @@ Code for training Euchre agents and saving their models
 import numpy as np
 import matplotlib.pyplot as plt
 import sys
+import random
 import rlcard
 from rlcard.agents.dqn_agent_pytorch import DQNAgent
 from rlcard.agents.nfsp_agent_pytorch import NFSPAgent
@@ -14,19 +15,19 @@ from rlcard.agents import RandomAgent
 from rlcard.agents.human_agents.euchre_rule_agent import EuchreRuleAgent
 from rlcard.utils import tournament
 
-from rlcard.agents.testing_dqn_agent import New_DQN_Agent
-
 # main training loop for the agents
-def train_agent(env, agents, agentname, episodes, testEvery, savepath):
+def train_agent(env, agent, agentname, episodes, testEvery, savepath):
     trainstats = {'winrate':[], 'lossavg':[]}
     trainep = []
     for i in range(episodes):
-        trajectories, payoffs = env.run(is_training=True)
+        dealer = random.randrange(0, 4)
+        trajectories, payoffs = env.run(is_training=True, dealer=dealer)
         for ts1, ts2 in zip(trajectories[0], trajectories[2]):
-            agents[0].feed(ts1)
-            agents[1].feed(ts2)
+            agent.feed(ts1)
+            agent.feed(ts2)
 
         if i % testEvery == 0:
+            # print(f'Testing: Episode {i}')
             winPercent, lossAvg = test_performance(env)
             # log results
             trainstats['winrate'].append(winPercent)
@@ -56,14 +57,30 @@ def train_agent(env, agents, agentname, episodes, testEvery, savepath):
     # agent.save_model(savepath)
     return
 
+def test_performance_hands(env, numHands=20):
+    gamesWon = 0; lossPoints = []
+    for i in range(numHands):
+            rewards = tournament(env, 1)
+            if rewards[0] > rewards[1]: # team 1 won the hand
+                gamesWon += 1
+            else: # team 2 won the hand
+                lossPoints.append(rewards[0])
+
+    # get average points for lost games
+    lossPointsAvg = sum(lossPoints) / max(len(lossPoints), 1)
+
+    return gamesWon/numHands*100, lossPointsAvg
+
 # evaluating agent performance
 def test_performance(env, numGames=20):
     gamesWon = 0; lossPoints = []
     for i in range(numGames):
         # run a single game
         t1score = 0; t2score = 0 # in game team scores
+        dealer = random.randrange(0, 4)
         while t1score < 10 and t2score < 10:
-            rewards = tournament(env, 1)
+            rewards = tournament(env, 1, dealer)
+            dealer = (dealer+1) % 4
             if rewards[0] > rewards[1]: # team 1 won the hand
                 t1score += rewards[0]
             else: # team 2 won the hand
@@ -82,20 +99,20 @@ def test_performance(env, numGames=20):
 
 if __name__ == '__main__':
     # picking agent: either change agent_choice or pass from command line
-    agent_choice = 'DQN'
+    agent_choice = None
     if agent_choice is None:
         agent_choice = sys.argv[1]
     print('Using Agent:', agent_choice)
 
     # trainstage: 0 = train on random, 1 = train on human
-    trainstage2 = 0
+    trainstage2 = None
     if trainstage2 is None:
         trainstage2 = bool(int(sys.argv[2]))
     print(f"Training Stage: {'Human' if trainstage2 else 'Random'}")
     
     # other hyperparameters for 
-    episodes = 50000
-    check_every = 1000
+    episodes = 500000
+    check_every = 2000
     path = 'testing/'
 
     if trainstage2: # human training
@@ -112,42 +129,44 @@ if __name__ == '__main__':
         agent1 = DQNAgent('a1', 
                           action_num=env.action_num, 
                           state_shape=env.state_shape, 
-                          mlp_layers=[64,64])
-        agent2 = DQNAgent('a2', 
-                          action_num=env.action_num, 
-                          state_shape=env.state_shape, 
-                          mlp_layers=[64,64])
+                          mlp_layers=[64,64],
+                          batch_size=200,
+                          train_every=10,
+                          update_target_estimator_every=500)
+        # agent2 = DQNAgent('a2', 
+        #                   action_num=env.action_num, 
+        #                   state_shape=env.state_shape, 
+        #                   mlp_layers=[64,64])
     elif agent_choice == 'NFSP':
         agent1 = NFSPAgent('a1',
                           action_num=env.action_num,
                           state_shape=env.state_shape,
                           hidden_layers_sizes=[64,64],
                           q_mlp_layers=[64,64])
-        agent2 = NFSPAgent('a2',
-                          action_num=env.action_num,
-                          state_shape=env.state_shape,
-                          hidden_layers_sizes=[64,64],
-                          q_mlp_layers=[64,64])
+        # agent2 = NFSPAgent('a2',
+        #                   action_num=env.action_num,
+        #                   state_shape=env.state_shape,
+        #                   hidden_layers_sizes=[64,64],
+        #                   q_mlp_layers=[64,64])
     elif agent_choice == 'PPO':
         agent1 = PPOAgent(env, 'a1')
-        agent2 = PPOAgent(env, 'a2')
-    elif agent_choice == 'ndqn':
-        agent1 = New_DQN_Agent(env, 'a1')
-        agent2 = New_DQN_Agent(env, 'a2')
+        # agent2 = PPOAgent(env, 'a2')
 
     # set agents, train
     if not trainstage2:
-        env.set_agents([agent1, RandomAgent(env.action_num),
-                        agent2, RandomAgent(env.action_num)])
+        env.set_agents([agent1, EuchreRuleAgent(),
+                        agent1, EuchreRuleAgent()])
+        # env.set_agents([agent1, RandomAgent(env.action_num),
+        #                 agent1, RandomAgent(env.action_num)])
     else:
         agent1.load_model(loadpath)
-        agent2.load_model(loadpath)
+        # agent2.load_model(loadpath)
         env.set_agents([agent1, EuchreRuleAgent(),
-                        agent2, EuchreRuleAgent()])
+                        agent1, EuchreRuleAgent()])
         
-    train_agent(env, [agent1, agent2], agent_choice, episodes, check_every, savepath)
+    train_agent(env, agent1, agent_choice, episodes, check_every, savepath)
     
     # save trained models to correct folder
     agent1.save_model(savepath)
-    agent2.save_model(savepath)
+    # agent2.save_model(savepath)
     pass

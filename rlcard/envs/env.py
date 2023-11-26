@@ -1,4 +1,5 @@
 from rlcard.utils import *
+import copy
 
 class Env(object):
     '''
@@ -77,13 +78,13 @@ class Env(object):
         self._seed(config['seed'])
 
 
-    def reset(self):
+    def reset(self, dealer=0):
         '''
         Reset environment in single-agent mode
         Call `_init_game` if not in single agent mode
         '''
         if not self.single_agent_mode:
-            return self._init_game()
+            return self._init_game(dealer)
 
         while True:
             state, player_id = self.game.init_game()
@@ -165,7 +166,7 @@ class Env(object):
                 self.allow_raw_data = True
                 break
 
-    def run(self, is_training=False):
+    def run(self, is_training=False, dealer=0):
         '''
         Run a complete game, either for evaluation or training RL agent.
 
@@ -185,10 +186,10 @@ class Env(object):
             raise ValueError('Run in single agent not allowed.')
 
         trajectories = [[] for _ in range(self.player_num)]
-        state, player_id = self.reset()
+        state, player_id = self.reset(dealer)
 
         # Loop to play the game
-        trajectories[player_id].append(state)
+        trajectories[player_id].append(copy.deepcopy(state))
         while not self.is_over():
             # Agent plays
             if not is_training:
@@ -207,12 +208,12 @@ class Env(object):
 
             # Save state.
             if not self.game.is_over():
-                trajectories[player_id].append(state)
+                trajectories[player_id].append(copy.deepcopy(state))
 
         # Add a final state to all the players
         for player_id in range(self.player_num):
             state = self.get_state(player_id)
-            trajectories[player_id].append(state)
+            trajectories[player_id].append(copy.deepcopy(state))
 
         # Payoffs
         payoffs = self.get_payoffs()
@@ -275,7 +276,7 @@ class Env(object):
         self.game.np_random = self.np_random
         return seed
 
-    def _init_game(self):
+    def _init_game(self, dealer=0):
         ''' Start a new game
 
         Returns:
@@ -284,7 +285,7 @@ class Env(object):
                 (numpy.array): The begining state of the game
                 (int): The begining player
         '''
-        state, player_id = self.game.init_game()
+        state, player_id = self.game.init_game(dealer)
         if self.record_action:
             self.action_recorder = []
         return self._extract_state(state), player_id

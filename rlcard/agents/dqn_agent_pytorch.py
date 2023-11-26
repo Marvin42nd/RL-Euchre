@@ -57,7 +57,8 @@ class DQNAgent(object):
                  train_every=20,
                  mlp_layers=None,
                  learning_rate=0.00005,
-                 device=None):
+                 device=None,
+                 eps=0.4):
 
         '''
         Q-Learning algorithm for off-policy TD control using Function Approximation.
@@ -108,6 +109,7 @@ class DQNAgent(object):
 
         # The epsilon decay scheduler
         self.epsilons = np.linspace(epsilon_start, epsilon_end, epsilon_decay_steps)
+        self.eps = eps
 
         # Create estimators
         self.q_estimator = Estimator(action_num=action_num, learning_rate=learning_rate, state_shape=state_shape, \
@@ -129,7 +131,7 @@ class DQNAgent(object):
         (state, action, reward, next_state, done) = tuple(ts)
         self.feed_memory(state['obs'], action, reward, next_state['obs'], done)
         self.total_t += 1
-        tmp = self.total_t - self.replay_memory_init_size
+        tmp = self.total_t - self.batch_size
         if tmp>=0 and tmp%self.train_every == 0:
             self.train()
 
@@ -172,11 +174,11 @@ class DQNAgent(object):
         Returns:
             q_values (numpy.array): a 1-d array where each entry represents a Q value
         '''
-        epsilon = self.epsilons[min(self.total_t, self.epsilon_decay_steps-1)]
-        A = np.ones(self.action_num, dtype=float) * epsilon / self.action_num
+        # epsilon = self.epsilons[min(self.total_t, self.epsilon_decay_steps-1)]
+        A = np.ones(self.action_num, dtype=float) * self.eps / self.action_num
         q_values = self.q_estimator.predict_nograd(np.expand_dims(state, 0))[0]
         best_action = np.argmax(q_values)
-        A[best_action] += (1.0 - epsilon)
+        A[best_action] += (1.0 - self.eps)
         return A
 
     def train(self):

@@ -1,0 +1,4 @@
+# Hand1,Hand2,Hand3,Hand4,Hand5,Hand6,Trump,Flipped,LeadSuit,Center1,Center2,Center3,Center4,Action
+CJ,DJ,HA,ST,SQ,DQ,D,None,None,None,None,None,None,discard-DJ
+CJ,HA,ST,SQ,DQ,None,D,None,H,TH,QH,None,None,pass
+CJ,HA,ST,SQ,DQ,None,D,None,S,9S,None,None,None,pass

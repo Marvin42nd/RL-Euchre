@@ -26,6 +26,8 @@ class PPOAgent(object):
                  gamma=0.99,
                  alpha=0.00005,
                  device=None,
+                 train_every=20,
+                 updates_per_iteration=5,
                  save_path=None):
         
         self.env = env
@@ -35,8 +37,8 @@ class PPOAgent(object):
         self.alpha = alpha
         self.action_num = env.action_num
         # self.timesteps_per_batch = 4800
-        self.n_updates_per_iteration = 5
-        self.train_every = 20
+        self.n_updates_per_iteration = updates_per_iteration
+        self.train_every = train_every
 
         self.clip = 0.2
 
