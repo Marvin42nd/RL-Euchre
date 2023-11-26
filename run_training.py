@@ -4,6 +4,7 @@ Code for training Euchre agents and saving their models
 
 import numpy as np
 import matplotlib.pyplot as plt
+import pandas
 import sys
 import random
 import rlcard
@@ -55,7 +56,7 @@ def train_agent(env, agent, agentname, episodes, testEvery, savepath):
     plt.close()
 
     # agent.save_model(savepath)
-    return
+    return trainstats
 
 def test_performance_hands(env, numHands=20):
     gamesWon = 0; lossPoints = []
@@ -111,9 +112,9 @@ if __name__ == '__main__':
     print(f"Training Stage: {'Human' if trainstage2 else 'Random'}")
     
     # other hyperparameters for 
-    episodes = 500000
+    episodes = 200000
     check_every = 2000
-    path = 'testing/'
+    path = 'experiments/'
 
     if trainstage2: # human training
         loadpath = path+'random_trained/'
@@ -167,6 +168,9 @@ if __name__ == '__main__':
     train_agent(env, agent1, agent_choice, episodes, check_every, savepath)
     
     # save trained models to correct folder
-    agent1.save_model(savepath)
+    trainstats = agent1.save_model(savepath)
     # agent2.save_model(savepath)
+
+    # save train stats to csv
+    pandas.DataFrame(trainstats).to_excel(path+agent_choice+'/training_stats.xlsx')
     pass
