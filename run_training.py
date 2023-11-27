@@ -13,7 +13,7 @@ from rlcard.agents.nfsp_agent_pytorch import NFSPAgent
 from rlcard.agents.ppo_agent import PPOAgent
 from rlcard.agents.tabular_q_agent import TabularQLearningAgent
 from rlcard.agents import RandomAgent
-from rlcard.agents.human_agents.euchre_rule_agent import EuchreRuleAgent
+from rlcard.agents.human_agents.euchre_rule_agent import OptimalAgent
 from rlcard.utils import tournament
 
 # main training loop for the agents
@@ -56,7 +56,7 @@ def train_agent(env, agent, agentname, episodes, testEvery, savepath):
     plt.close()
 
     # agent.save_model(savepath)
-    return trainstats
+    return trainstats['winrate'], trainstats['lossavg']
 
 def test_performance_hands(env, numHands=20):
     gamesWon = 0; lossPoints = []
@@ -100,19 +100,19 @@ def test_performance(env, numGames=20):
 
 if __name__ == '__main__':
     # picking agent: either change agent_choice or pass from command line
-    agent_choice = None
+    agent_choice = 'PPO'
     if agent_choice is None:
         agent_choice = sys.argv[1]
     print('Using Agent:', agent_choice)
 
     # trainstage: 0 = train on random, 1 = train on human
-    trainstage2 = None
+    trainstage2 = 0
     if trainstage2 is None:
         trainstage2 = bool(int(sys.argv[2]))
     print(f"Training Stage: {'Human' if trainstage2 else 'Random'}")
     
     # other hyperparameters for 
-    episodes = 200000
+    episodes = 3000
     check_every = 2000
     path = 'experiments/'
 
@@ -155,22 +155,23 @@ if __name__ == '__main__':
 
     # set agents, train
     if not trainstage2:
-        env.set_agents([agent1, EuchreRuleAgent(),
-                        agent1, EuchreRuleAgent()])
+        env.set_agents([agent1, OptimalAgent(),
+                        agent1, OptimalAgent()])
         # env.set_agents([agent1, RandomAgent(env.action_num),
         #                 agent1, RandomAgent(env.action_num)])
     else:
         agent1.load_model(loadpath)
         # agent2.load_model(loadpath)
-        env.set_agents([agent1, EuchreRuleAgent(),
-                        agent1, EuchreRuleAgent()])
+        env.set_agents([agent1, OptimalAgent(),
+                        agent1, OptimalAgent()])
         
-    train_agent(env, agent1, agent_choice, episodes, check_every, savepath)
+    winrate, lossavg = train_agent(env, agent1, agent_choice, episodes, check_every, savepath)
     
     # save trained models to correct folder
-    trainstats = agent1.save_model(savepath)
+    agent1.save_model(savepath)
     # agent2.save_model(savepath)
 
     # save train stats to csv
-    pandas.DataFrame(trainstats).to_excel(path+agent_choice+'/training_stats.xlsx')
+    savestats = np.asarray([winrate, lossavg])
+    np.savetxt(savepath+agent_choice+'/training_stats.csv', savestats, delimiter=',')
     pass

@@ -4,11 +4,18 @@ Functions for testing trained Euchre models collaboratively and competetively
 
 import numpy as np
 import matplotlib.pyplot as plt
+from matplotlib.font_manager import FontProperties
 from math import comb
 # import pandas
 import rlcard
 from rlcard.agents import RandomAgent
-from rlcard.agents.human_agents.euchre_rule_agent import EuchreRuleAgent
+from rlcard.agents.human_agents.euchre_rule_agent import (
+    OptimalAgent,
+    TrumpSaverAgent,
+    AlwaysPickupAgent,
+    NeverCallAgent,
+    LeadWorstAgent
+)
 from rlcard.agents.dqn_agent_pytorch import DQNAgent
 from rlcard.agents.nfsp_agent_pytorch import NFSPAgent
 from rlcard.agents.ppo_agent import PPOAgent
@@ -36,38 +43,6 @@ def run_games(env, numGames=20):
 
     return t1score, t2score
 
-# # pit agents against each other, plots score results -- not super useful
-# def test_competetive(env):
-    
-#     t1, t2 = run_games(env, 20)
-
-#     # print(f'Team 1 win average: {winAvg}%')
-#     # print(f'Average score in lost games: {lossAvg}')
-#     plt.plot(np.arange(len(t1)), t1, label='Team 1')
-#     plt.plot(np.arange(len(t2)), t2, label='Team 2')
-#     plt.legend()
-#     plt.show()
-#     return
-
-# # prints matrix of bracket results
-# def comp_perf_matrix(matrix, agentnames):
-#     print('T1\t T2')
-#     line = '\t| '
-#     for j in agentnames:
-#         line += j + '\t| '
-#     print(line)
-#     for i,a in enumerate(agentnames):
-#         line = a + '\t| '
-#         for j,v in enumerate(matrix[i]):
-#             line += str(round(v,2)) + '\t| '
-#         print(line)
-
-# def coll_perf_matrix(matrix, agentnames):
-#     print('\t\t| Rand\t| Human |')
-#     for i,v in enumerate(matrix):
-#         print(agentnames[i] + '  \t| ' + str(round(v[0],2)) + '\t| ' + str(round(v[1])) + '\t|')
-#     return
-
 def get_bracket_scores(t1score, t2score):
     winrate = len([m for m,n in zip(t1score,t2score) if m > n]) / len(t1score) * 100
     losspts = [m for m,n in zip(t1score,t2score) if m < n]
@@ -80,8 +55,8 @@ def competetive_bracket(env, agents:list, agentnames:list):
     # agents.append(RandomAgent(env.action_num))
     # agentnames.extend(['Human', 'Random'])
     bsize = len(agents)
-    t1names = ['T1 '+a for a in agentnames]
-    t2names = ['T2 '+a for a in agentnames]
+    t1names = [a for a in agentnames]
+    t2names = ['vs '+a for a in agentnames]
 
     bracket = {'winrate':np.full((bsize,bsize), -100),
                'ptavg':np.full((bsize,bsize), -10)}
@@ -101,49 +76,62 @@ def competetive_bracket(env, agents:list, agentnames:list):
             losspts = [m for m,n in zip(t1score,t2score) if m < n]
             bracket['ptavg'][i,j] = round(sum(losspts) / max(len(losspts), 1), 2)
 
-    # print out performance matrix
-    # print('\n|| Competetive Bracket ||')
-    # print('\nWINRATES:')
-    # comp_perf_matrix(bracket['winrate'], agentnames)
-    # print('\nLOST GAME POINT AVERAGES:')
-    # comp_perf_matrix(bracket['ptavg'], agentnames)
-
     # plot performance matrices
-    fig, ax = plt.subplots(2,1, figsize=(8,8))
-    ax[0].axis('tight'); ax[1].axis('tight')
-    ax[0].axis('off'); ax[1].axis('off')
+    # fig, ax = plt.subplots(2,1)
+    # ax[0].axis('tight'); ax[1].axis('tight')
+    # ax[0].axis('off'); ax[1].axis('off')
 
     norm = plt.Normalize(-100,100)
+    fig = plt.figure(figsize=(10,10))
     winfill = np.flip(bracket['winrate'], axis=1)#.astype(str)
-    winrate = ax[0].table(cellText=winfill,#+str('%'),
+    winrate = plt.table(cellText=winfill,#+str('%'),
                           cellColours=plt.cm.viridis(norm(winfill)),
                           colLabels=np.flip(t2names),
                           rowLabels=t1names,
                           bbox=[0,0,1,1])
-    ax[0].set_title('Win Percentage (/20)')
+    for (row, col), cell in winrate.get_celld().items():
+        if row > 0 and col >= 0:
+            cell.set_text_props(fontproperties=FontProperties(weight='bold'))
+    plt.title('Win Percentage (/20)')
+    plt.axis('off')
+    fig.tight_layout()
+    plt.show()
+    plt.close()
 
     norm = plt.Normalize(-10,10)
     lossfill = np.flip(bracket['ptavg'], axis=1)
-    losspts = ax[1].table(lossfill, 
+    fig = plt.figure(figsize=(10,10))
+    losspts = plt.table(lossfill, 
                           cellColours=plt.cm.viridis(norm(lossfill)),
                           colLabels=np.flip(t2names),
                           rowLabels=t1names,
                           bbox=[0,0,1,1])
-    ax[1].set_title('Average Score in Lost Games')
+    for (row, col), cell in losspts.get_celld().items():
+        if row > 0 and col >= 0:
+            cell.set_text_props(fontproperties=FontProperties(weight='bold'))
+    plt.title('Average Score in Lost Games')
+    plt.axis('off')
     fig.tight_layout()
     plt.show()
+    plt.close()
     return
+
 
 # two different models collaborating against baselines
 def collaborative_bracket(env, agents:list, agentnames:list):
-    bsize = comb(len(agents), 2) # nC2, team pair
-    bracket = {'winrate':np.zeros((bsize,2)),
-               'ptavg':np.zeros((bsize,2))}
-    opponents = [RandomAgent(env.action_num), EuchreRuleAgent()]
+    opponents = agents[3:]
+    opplabs = ['vs '+a for a in agentnames[3:]]
+
+    bsize = comb(len(agents[:3]), 2)# + len(agents[3:])*3 # nC2, team pair
+
+    bracket = {'winrate':np.zeros((bsize,len(opponents))),
+               'ptavg':np.zeros((bsize,len(opponents)))}
 
     combos = []
     id = 0
     for i in range(len(agents[:-1])):
+        if i > 2:
+            break
         for j in range(i+1,len(agents)):
             a = agents[i]; b = agents[j]
             combos.append(agentnames[i] + '+' + agentnames[j])
@@ -156,33 +144,42 @@ def collaborative_bracket(env, agents:list, agentnames:list):
                 bracket['winrate'][id,k] = round(winrate, 2)
                 bracket['ptavg'][id,k] = round(lossptavg, 2)
             id += 1
-    # print('\n|| Collaborative Bracket ||')
-    # print('\nWINRATES:')
-    # coll_perf_matrix(bracket['winrate'], combos)
-    # print('\nLOST GAME POINT AVERAGES:')
-    # coll_perf_matrix(bracket['ptavg'], combos)
 
-    fig, ax = plt.subplots(1,2, figsize=(12,6))
+    # fig, ax = plt.subplots(1,2, figsize=(12,6))
 
     norm = plt.Normalize(0,100)
-    winrate = ax[0].table(cellText=bracket['winrate'],
-                          cellColours=plt.cm.viridis(norm(bracket['winrate'])),
-                          colLabels=['vs Random', 'vs Human'],
+    fig = plt.figure(figsize=(10,10))
+    winrate = plt.table(cellText=bracket['winrate'],
+                          cellColours=plt.cm.winter(norm(bracket['winrate'])),
+                          colLabels=opplabs,
                           rowLabels=combos,
                           bbox=[0,0,1,1])
-    ax[0].set_title('Win Percentage (/20)')
-
-    norm = plt.Normalize(0,10)
-    losspts = ax[1].table(bracket['ptavg'], 
-                          cellColours=plt.cm.viridis(norm(bracket['ptavg'])),
-                          colLabels=['vs Random', 'vs Human'],
-                          rowLabels=combos,
-                          bbox=[0,0,1,1])
-    ax[1].set_title('Average Score in Lost Games')
-    ax[0].axis('tight'); ax[1].axis('tight')
-    ax[0].axis('off'); ax[1].axis('off')
+    for (row, col), cell in winrate.get_celld().items():
+        if row > 0 and col >= 0:
+            cell.set_text_props(fontproperties=FontProperties(weight='bold'))
+    plt.title('Win Percentage (/20)')
+    plt.axis('off')
     fig.tight_layout()
     plt.show()
+    plt.close()
+
+    norm = plt.Normalize(0,10)
+    fig = plt.figure(figsize=(10,10))
+    losspts = plt.table(bracket['ptavg'], 
+                          cellColours=plt.cm.winter(norm(bracket['ptavg'])),
+                          colLabels=opplabs,
+                          rowLabels=combos,
+                          bbox=[0,0,1,1])
+    for (row, col), cell in losspts.get_celld().items():
+        if row > 0 and col >= 0:
+            cell.set_text_props(fontproperties=FontProperties(weight='bold'))
+    plt.title('Average Score in Lost Games')
+    plt.axis('off')
+    # ax[0].axis('tight'); ax[1].axis('tight')
+    # ax[0].axis('off'); ax[1].axis('off')
+    fig.tight_layout()
+    plt.show()
+    plt.close()
     return
     
 
@@ -208,11 +205,15 @@ if __name__ == '__main__':
     ppo = PPOAgent(env, 'a1')
     ppo.load_model(modelpath)
 
-    rules = EuchreRuleAgent()
+    rules = OptimalAgent()
     random = RandomAgent(env.action_num)
+    leadworst = LeadWorstAgent()
+    aggro = AlwaysPickupAgent()
+    passive = NeverCallAgent()
+    saver = TrumpSaverAgent()
 
-    agents = [dqn, nfsp, ppo, rules, random]
-    agentnames = ['DQN', 'NFSP', 'PPO', 'Human', 'Random']
+    agents = [dqn, nfsp, ppo, rules, aggro, passive, saver, leadworst, random]
+    agentnames = ['DQN', 'NFSP', 'PPO', 'Optimal', 'Aggressive', 'Passive', 'HoldTrump', 'LeadWorst', 'Random']
 
     # env.set_agents([dqn, nfsp, ppo])
     # test_competetive(env)
