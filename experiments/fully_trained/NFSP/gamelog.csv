@@ -1,0 +1,10 @@
+# Player,Hand1,Hand2,Hand3,Hand4,Hand5,Hand6,Trump,Flipped,LeadSuit,Center1,Center2,Center3,Center4,Action
+A1,C9,CT,CQ,D9,HA,CK,C,None,None,None,None,None,None,discard-CK
+A1,C9,CT,CQ,D9,HA,None,C,None,H,9H,AD,None,None,pass
+A1,C9,CT,CQ,D9,HA,None,C,None,D,JD,None,None,None,pass
+A2,HK,DQ,CJ,DT,H9,None,None,CK,None,None,None,None,None,pick-alone
+A2,HK,DQ,CJ,DT,H9,None,C,None,S,AS,None,None,None,DQ
+A2,HK,CJ,DT,H9,None,None,C,None,S,9S,None,None,None,CJ
+A2,HK,DT,H9,None,None,None,C,None,None,None,None,None,None,H9
+A2,HK,DT,None,None,None,None,C,None,S,TS,None,None,None,DT
+A2,HK,None,None,None,None,None,C,None,D,JD,KD,None,None,HK

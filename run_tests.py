@@ -89,9 +89,11 @@ def competetive_bracket(env, agents:list, agentnames:list):
                           colLabels=np.flip(t2names),
                           rowLabels=t1names,
                           bbox=[0,0,1,1])
+    winrate.auto_set_font_size(False)
+    winrate.set_fontsize(12)
     for (row, col), cell in winrate.get_celld().items():
         if row > 0 and col >= 0:
-            cell.set_text_props(fontproperties=FontProperties(weight='bold'))
+            cell.set_text_props(fontproperties=FontProperties(weight='bold', size='xx-large'))
     plt.title('Win Percentage (/20)')
     plt.axis('off')
     fig.tight_layout()
@@ -106,9 +108,11 @@ def competetive_bracket(env, agents:list, agentnames:list):
                           colLabels=np.flip(t2names),
                           rowLabels=t1names,
                           bbox=[0,0,1,1])
+    losspts.auto_set_font_size(False)
+    losspts.set_fontsize(12)
     for (row, col), cell in losspts.get_celld().items():
         if row > 0 and col >= 0:
-            cell.set_text_props(fontproperties=FontProperties(weight='bold'))
+            cell.set_text_props(fontproperties=FontProperties(weight='bold', size='xx-large'))
     plt.title('Average Score in Lost Games')
     plt.axis('off')
     fig.tight_layout()
@@ -133,6 +137,8 @@ def collaborative_bracket(env, agents:list, agentnames:list):
         if i > 2:
             break
         for j in range(i+1,len(agents)):
+            if j > 2:
+                continue
             a = agents[i]; b = agents[j]
             combos.append(agentnames[i] + '+' + agentnames[j])
             for k,c in enumerate(opponents):
@@ -154,9 +160,11 @@ def collaborative_bracket(env, agents:list, agentnames:list):
                           colLabels=opplabs,
                           rowLabels=combos,
                           bbox=[0,0,1,1])
+    winrate.auto_set_font_size(False)
+    winrate.set_fontsize(12)
     for (row, col), cell in winrate.get_celld().items():
         if row > 0 and col >= 0:
-            cell.set_text_props(fontproperties=FontProperties(weight='bold'))
+            cell.set_text_props(fontproperties=FontProperties(weight='bold', size='xx-large'))
     plt.title('Win Percentage (/20)')
     plt.axis('off')
     fig.tight_layout()
@@ -170,9 +178,11 @@ def collaborative_bracket(env, agents:list, agentnames:list):
                           colLabels=opplabs,
                           rowLabels=combos,
                           bbox=[0,0,1,1])
+    losspts.auto_set_font_size(False)
+    losspts.set_fontsize(12)
     for (row, col), cell in losspts.get_celld().items():
         if row > 0 and col >= 0:
-            cell.set_text_props(fontproperties=FontProperties(weight='bold'))
+            cell.set_text_props(fontproperties=FontProperties(weight='bold', size='xx-large'))
     plt.title('Average Score in Lost Games')
     plt.axis('off')
     # ax[0].axis('tight'); ax[1].axis('tight')
@@ -184,7 +194,7 @@ def collaborative_bracket(env, agents:list, agentnames:list):
     
 
 if __name__ == '__main__':
-    modelpath = 'testing/fully_trained/'
+    modelpath = 'experiments/fully_trained/'
     # create environment
     env = rlcard.make('euchre')
 

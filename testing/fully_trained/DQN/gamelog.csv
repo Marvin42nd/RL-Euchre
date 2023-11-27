@@ -1,0 +1,12 @@
+# Player,Hand1,Hand2,Hand3,Hand4,Hand5,Hand6,Trump,Flipped,LeadSuit,Center1,Center2,Center3,Center4,Action
+A1,SK,DJ,HJ,S9,C9,None,None,SA,None,None,None,None,None,pick
+A1,SK,DJ,HJ,S9,C9,None,S,None,None,None,None,None,None,DJ
+A1,SK,HJ,S9,C9,None,None,S,None,S,AS,None,None,None,S9
+A1,SK,HJ,C9,None,None,None,S,None,C,AC,QC,None,None,C9
+A1,SK,HJ,None,None,None,None,S,None,S,TS,AH,None,None,SK
+A1,HJ,None,None,None,None,None,S,None,None,None,None,None,None,HJ
+A2,HT,ST,CJ,CA,H9,None,S,None,D,JD,9D,None,None,H9
+A2,HT,ST,CJ,CA,None,None,S,None,S,AS,9S,QS,None,CJ
+A2,HT,ST,CA,None,None,None,S,None,None,None,None,None,None,CA
+A2,HT,ST,None,None,None,None,S,None,None,None,None,None,None,ST
+A2,HT,None,None,None,None,None,S,None,H,JH,KD,None,None,HT

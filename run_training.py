@@ -112,8 +112,8 @@ if __name__ == '__main__':
     print(f"Training Stage: {'Human' if trainstage2 else 'Random'}")
     
     # other hyperparameters for 
-    episodes = 3000
-    check_every = 2000
+    episodes = 1000000
+    check_every = 10000
     path = 'experiments/'
 
     if trainstage2: # human training
@@ -131,9 +131,9 @@ if __name__ == '__main__':
                           action_num=env.action_num, 
                           state_shape=env.state_shape, 
                           mlp_layers=[64,64],
-                          batch_size=200,
-                          train_every=10,
-                          update_target_estimator_every=500)
+                          batch_size=500,
+                          train_every=20,
+                          update_target_estimator_every=100)
         # agent2 = DQNAgent('a2', 
         #                   action_num=env.action_num, 
         #                   state_shape=env.state_shape, 
@@ -143,14 +143,21 @@ if __name__ == '__main__':
                           action_num=env.action_num,
                           state_shape=env.state_shape,
                           hidden_layers_sizes=[64,64],
-                          q_mlp_layers=[64,64])
+                          q_mlp_layers=[64,64],
+                          train_every=20,
+                          batch_size=500,
+                          q_train_every=30,
+                          q_batch_size=500)
         # agent2 = NFSPAgent('a2',
         #                   action_num=env.action_num,
         #                   state_shape=env.state_shape,
         #                   hidden_layers_sizes=[64,64],
         #                   q_mlp_layers=[64,64])
     elif agent_choice == 'PPO':
-        agent1 = PPOAgent(env, 'a1')
+        agent1 = PPOAgent(env, 
+                          'a1',
+                          train_every=20,
+                          updates_per_iteration=10)
         # agent2 = PPOAgent(env, 'a2')
 
     # set agents, train
@@ -160,7 +167,7 @@ if __name__ == '__main__':
         # env.set_agents([agent1, RandomAgent(env.action_num),
         #                 agent1, RandomAgent(env.action_num)])
     else:
-        agent1.load_model(loadpath)
+        # agent1.load_model(loadpath)
         # agent2.load_model(loadpath)
         env.set_agents([agent1, OptimalAgent(),
                         agent1, OptimalAgent()])

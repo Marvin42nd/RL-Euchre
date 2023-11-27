@@ -8,7 +8,7 @@ import os
 import matplotlib.pyplot as plt
 
 def plot_training(agents, path):
-    fig, ax = plt.subplots(2,1, figsize=(10,10))
+    fig, ax = plt.subplots(2,1, figsize=(8,8))
     for a in agents:
         data = np.loadtxt(path+a+'/training_stats.csv', delimiter=',')
         winrate = data[0]; lossavg = data[1]
@@ -28,11 +28,11 @@ def plot_training(agents, path):
     ax[1].set_yticks(np.arange(0, 11, 1))
     ax[1].grid(visible=True)
     ax[1].legend(prop={'size':13,'weight':'bold'})
-    
+
     fig.tight_layout()
     plt.show()
     plt.close()
 
 if __name__ == '__main__':
     agents = ['DQN', 'NFSP', 'PPO']
-    plot_training(agents, path='experiments/random_trained/')
+    plot_training(agents, path='experiments/fully_trained/')
