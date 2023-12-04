@@ -1,5 +1,8 @@
 '''
-check one hand results
+Creates a CSV to display the agent states & actions for a hand of play against
+the optimal baseline.
+Useful for checking whether the states are accurate, what kind of strategy the
+agent is using, etc.
 '''
 
 import rlcard
@@ -13,13 +16,11 @@ from rlcard.agents.ppo_agent import PPOAgent
 from rlcard.utils.euchre_utils import ACTION_LIST
 
 if __name__ == '__main__':
-
+    # path to load model from, save results to
     path = 'testing/fully_trained/'
-
-    agent = {0:'DQN', 1:'NFSP', 2:'PPO'}
-
+    # create environment
     env = rlcard.make('euchre')
-
+    # initialize and load agents
     dqn = DQNAgent('a1', 
                     action_num=env.action_num,
                     state_shape=env.state_shape,
@@ -37,18 +38,20 @@ if __name__ == '__main__':
                      hidden_layers_sizes=[64,64])
     nfsp.load_model(path)
 
+    # initialize baseline opponents
     opp = OptimalAgent()
 
+    # --- change what agent is used here ---
     env.set_agents([dqn, opp, dqn, opp])
     # env.set_agents([ppo, opp, ppo, opp])
     # env.set_agents([nfsp, opp, nfsp, opp])
 
     space = 1+6+1+1+4+1+1 # hand, trump, flipped, centre, lead suit, action
-    gamerun = np.empty((20, space), dtype=object)
+    gamerun = np.empty((20, space), dtype=object) # logs
     dex = 0
-
+    # run the hand
     trajectories, payoffs = env.run(is_training=False, dealer=random.randrange(0, 4))
-    for ts1 in trajectories[0]:
+    for ts1 in trajectories[0]: # save experiences for teammate 1
         state = ts1[0]
         gamerun[dex,0] = 'A1'
         gamerun[dex,1:1+len(state['hand'])] = state['hand']
@@ -58,7 +61,7 @@ if __name__ == '__main__':
         gamerun[dex,10:10+len(state['center'])] = state['center']
         gamerun[dex,14] = ACTION_LIST[ts1[1]]
         dex += 1
-    for ts2 in trajectories[2]:
+    for ts2 in trajectories[2]: # save experiences for teammate 2
         state = ts2[0]
         gamerun[dex,0] = 'A2'
         gamerun[dex,1:1+len(state['hand'])] = state['hand']
@@ -69,6 +72,7 @@ if __name__ == '__main__':
         gamerun[dex,14] = ACTION_LIST[ts2[1]]
         dex += 1
 
+    # statelog headings
     header = 'Player,Hand1,Hand2,Hand3,Hand4,Hand5,Hand6,Trump,Flipped,LeadSuit,Center1,Center2,Center3,Center4,Action'
-    
+    # save the logs to a CSV
     np.savetxt(path+'DQN/gamelog.csv', gamerun[:dex,:], delimiter=',', header=header, fmt='%s')

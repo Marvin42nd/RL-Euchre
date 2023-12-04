@@ -16,6 +16,9 @@
 
 ''' Neural Fictitious Self-Play (NFSP) agent implemented in TensorFlow.
 
+Changes: different default initialize parameters
+- saving / loading model functions
+
 See the paper https://arxiv.org/abs/1603.01121 for more details.
 '''
 
@@ -285,6 +288,7 @@ class NFSPAgent(object):
 
         return ce_loss
     
+    # load previously trained weights into the networks
     def load_model(self, path):
         self.policy_network.load_state_dict(torch.load(path+'NFSP/'+self._scope+'_policynet.pt',
                                                        map_location=torch.device('cpu')))
@@ -293,6 +297,7 @@ class NFSPAgent(object):
         self._rl_agent.target_estimator.qnet.load_state_dict(torch.load(path+'NFSP/'+self._scope+'_targetnet.pt',
                                                                         map_location=torch.device('cpu')))
     
+    # save model weights
     def save_model(self, path):
         torch.save(self._rl_agent.q_estimator.qnet.state_dict(), path+'NFSP/'+self._scope+'_qnet.pt')
         torch.save(self._rl_agent.target_estimator.qnet.state_dict(), path+'NFSP/'+self._scope+'_targetnet.pt')

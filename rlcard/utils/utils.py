@@ -1,3 +1,9 @@
+'''
+### Changes for CISC 856 Project ###
+- add dealer argument to tournament to declare who deals
+- updated remove_illegal to fix a bug
+'''
+
 import numpy as np
 
 from rlcard.core import Card, Player

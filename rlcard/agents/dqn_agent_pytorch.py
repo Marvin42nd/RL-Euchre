@@ -23,6 +23,10 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+### Changes for CISC 856 Project ###
+- different init default arguments
+- added save & load model weight functions
 '''
 
 import numpy as np
@@ -237,12 +241,14 @@ class DQNAgent(object):
         target_value = self.target_estimator.qnet.state_dict()
         return {q_key: q_value, target_key: target_value}
     
+    # save model weights for policy & target nets
     def save_model(self, path):
         torch.save(self.q_estimator.qnet.state_dict(), 
                    path+'DQN/'+self.scope+'_qnet.pt')
         torch.save(self.target_estimator.qnet.state_dict(), 
                    path+'DQN/'+self.scope+'_targetnet.pt')
 
+    # load previously trained weights to both networks
     def load_model(self, path):
         self.q_estimator.qnet.load_state_dict(torch.load(path+'DQN/'+self.scope+'_qnet.pt',
                                                          map_location=torch.device('cpu')))

@@ -7,9 +7,11 @@ import numpy as np
 import os
 import matplotlib.pyplot as plt
 
+# plots trainng data for each RL agent on the same plot
 def plot_training(agents, path):
     fig, ax = plt.subplots(2,1, figsize=(8,8))
     for a in agents:
+        # load winrate & loss pt avg data from csv
         data = np.loadtxt(path+a+'/training_stats.csv', delimiter=',')
         winrate = data[0]; lossavg = data[1]
         ax[0].plot(np.arange(len(winrate)), winrate, label=a)
@@ -33,6 +35,9 @@ def plot_training(agents, path):
     plt.show()
     plt.close()
 
+
 if __name__ == '__main__':
+    # declare agents to plot comparatively
     agents = ['DQN', 'NFSP', 'PPO']
+    # requires directory where save data is found
     plot_training(agents, path='experiments/fully_trained/')

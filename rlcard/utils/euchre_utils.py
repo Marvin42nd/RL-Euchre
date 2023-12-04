@@ -1,3 +1,8 @@
+'''
+### Changes for CISC 856 Project ###
+- Changed the action space to inlcude going alone trump calls
+'''
+
 from rlcard.core import Card, Player
 
 LEFT = {'D': 'HJ', 'H': 'DJ', 'C':'SJ', 'S':'CJ'}

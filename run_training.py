@@ -1,5 +1,6 @@
 '''
-Code for training Euchre agents and saving their models
+Code for training Euchre agents and saving their models.
+Runs for any one of the agents against either random or optimal agents.
 '''
 
 import numpy as np
@@ -17,25 +18,31 @@ from rlcard.agents.human_agents.euchre_rule_agent import OptimalAgent
 from rlcard.utils import tournament
 
 # main training loop for the agents
-def train_agent(env, agent, agentname, episodes, testEvery, savepath):
+def train_agent(env, agent1, agent2, agentname, episodes, testEvery, savepath):
     trainstats = {'winrate':[], 'lossavg':[]}
     trainep = []
     for i in range(episodes):
+        # choose a random dealer for the hand
         dealer = random.randrange(0, 4)
+        # play the hand, get experiences and results
         trajectories, payoffs = env.run(is_training=True, dealer=dealer)
         for ts1, ts2 in zip(trajectories[0], trajectories[2]):
-            agent.feed(ts1)
-            agent.feed(ts2)
+            # provide agent with experiences
+            agent1.feed(ts1)
+            agent1.feed(ts2)
+        for ts1, ts2 in zip(trajectories[1], trajectories[3]):
+            agent2.feed(ts1)
+            agent2.feed(ts2)
 
         if i % testEvery == 0:
-            # print(f'Testing: Episode {i}')
+            # run validation games to check performance
             winPercent, lossAvg = test_performance(env)
-            # log results
+            # log game results
             trainstats['winrate'].append(winPercent)
             trainstats['lossavg'].append(lossAvg)
             trainep.append(i)
 
-    # plot results
+    # plot validation results
     fig, ax = plt.subplots(2,1, figsize=(10,10))
     ax[0].plot(trainep, trainstats['winrate'])
     ax[0].set_title('Winrates')
@@ -52,12 +59,12 @@ def train_agent(env, agent, agentname, episodes, testEvery, savepath):
     fig.suptitle(f'{agentname} Training')
     fig.tight_layout()
     plt.savefig(savepath+agentname+'/trainstats.png')
-    # plt.show()
+    plt.show()
     plt.close()
 
-    # agent.save_model(savepath)
     return trainstats['winrate'], trainstats['lossavg']
 
+# runs a set of validation HANDS and averages the agent performance -- not used
 def test_performance_hands(env, numHands=20):
     gamesWon = 0; lossPoints = []
     for i in range(numHands):
@@ -72,26 +79,30 @@ def test_performance_hands(env, numHands=20):
 
     return gamesWon/numHands*100, lossPointsAvg
 
-# evaluating agent performance
+# runs a set of validation games & averages agent performance
 def test_performance(env, numGames=20):
     gamesWon = 0; lossPoints = []
     for i in range(numGames):
         # run a single game
         t1score = 0; t2score = 0 # in game team scores
+        # initialize random dealer
         dealer = random.randrange(0, 4)
+        # continue playing hands until a team gets to 10 points
         while t1score < 10 and t2score < 10:
+            # run a hand using greedy selection for agents
             rewards = tournament(env, 1, dealer)
+            # give deal to next player
             dealer = (dealer+1) % 4
             if rewards[0] > rewards[1]: # team 1 won the hand
                 t1score += rewards[0]
             else: # team 2 won the hand
                 t2score += rewards[1]
 
-        # check who won
+        # check who won the game
         if t1score > t2score:
             gamesWon += 1 # log of games team 1 has won
         else:
-            lossPoints.append(t1score)
+            lossPoints.append(t1score) # points earned in lost game
 
     # get average points for lost games
     lossPointsAvg = sum(lossPoints) / max(len(lossPoints), 1)
@@ -99,45 +110,53 @@ def test_performance(env, numGames=20):
     return gamesWon/numGames*100, lossPointsAvg
 
 if __name__ == '__main__':
-    # picking agent: either change agent_choice or pass from command line
-    agent_choice = 'PPO'
+    # picking agent: either change agent_choice or pass from command line using None
+    agent_choice = None
+    # agent_choice = 'PPO'
     if agent_choice is None:
         agent_choice = sys.argv[1]
     print('Using Agent:', agent_choice)
 
-    # trainstage: 0 = train on random, 1 = train on human
-    trainstage2 = 0
+    # trainstage: 0 = train on random, 1 = train on human, None uses cmd
+    trainstage2 = None
+    # trainstage2 = True
     if trainstage2 is None:
         trainstage2 = bool(int(sys.argv[2]))
     print(f"Training Stage: {'Human' if trainstage2 else 'Random'}")
     
-    # other hyperparameters for 
+    # other hyperparameters for training
     episodes = 1000000
-    check_every = 10000
-    path = 'experiments/'
+    check_every = 10000 # steps btw validation checks
+    path = 'experiments/' # home directory to save logs, plots & models
 
-    if trainstage2: # human training
+    if trainstage2: # optimal training
         loadpath = path+'random_trained/'
         savepath = path+'fully_trained/'
     else: # random training
         loadpath = None
-        savepath = path+'random_trained/'
+        # savepath = path+'random_trained/'
+        savepath = path+'vs_trained/'
 
     # build environment
     env = rlcard.make('euchre')
 
+    # build agents & opponents based on choice
     if agent_choice == 'DQN':
         agent1 = DQNAgent('a1', 
                           action_num=env.action_num, 
                           state_shape=env.state_shape, 
-                          mlp_layers=[64,64],
+                          mlp_layers=[64,64,64],
                           batch_size=500,
                           train_every=20,
                           update_target_estimator_every=100)
-        # agent2 = DQNAgent('a2', 
-        #                   action_num=env.action_num, 
-        #                   state_shape=env.state_shape, 
-        #                   mlp_layers=[64,64])
+        agent2 = DQNAgent('a2', 
+                          action_num=env.action_num, 
+                          state_shape=env.state_shape, 
+                          mlp_layers=[64,64,64],
+                          batch_size=500,
+                          train_every=20,
+                          update_target_estimator_every=100)
+        
     elif agent_choice == 'NFSP':
         agent1 = NFSPAgent('a1',
                           action_num=env.action_num,
@@ -148,35 +167,41 @@ if __name__ == '__main__':
                           batch_size=500,
                           q_train_every=30,
                           q_batch_size=500)
-        # agent2 = NFSPAgent('a2',
-        #                   action_num=env.action_num,
-        #                   state_shape=env.state_shape,
-        #                   hidden_layers_sizes=[64,64],
-        #                   q_mlp_layers=[64,64])
+        agent2 = NFSPAgent('a2',
+                          action_num=env.action_num,
+                          state_shape=env.state_shape,
+                          hidden_layers_sizes=[64,64],
+                          q_mlp_layers=[64,64],
+                          train_every=20,
+                          batch_size=500,
+                          q_train_every=30,
+                          q_batch_size=500)
+        
     elif agent_choice == 'PPO':
-        agent1 = PPOAgent(env, 
-                          'a1',
+        agent1 = PPOAgent(env, 'a1',
                           train_every=20,
                           updates_per_iteration=10)
-        # agent2 = PPOAgent(env, 'a2')
+        agent2 = PPOAgent(env, 'a2',
+                          train_every=20,
+                          updates_per_iteration=10)
 
-    # set agents, train
+    # build teams in environment
     if not trainstage2:
-        env.set_agents([agent1, OptimalAgent(),
-                        agent1, OptimalAgent()])
         # env.set_agents([agent1, RandomAgent(env.action_num),
         #                 agent1, RandomAgent(env.action_num)])
+        env.set_agents([agent1, agent2,
+                        agent1, agent2])
     else:
-        # agent1.load_model(loadpath)
-        # agent2.load_model(loadpath)
+        agent1.load_model(loadpath)
         env.set_agents([agent1, OptimalAgent(),
                         agent1, OptimalAgent()])
         
-    winrate, lossavg = train_agent(env, agent1, agent_choice, episodes, check_every, savepath)
+    # run training
+    winrate, lossavg = train_agent(env, agent1, agent2, agent_choice, episodes, check_every, savepath)
     
     # save trained models to correct folder
     agent1.save_model(savepath)
-    # agent2.save_model(savepath)
+    agent2.save_model(savepath)
 
     # save train stats to csv
     savestats = np.asarray([winrate, lossavg])

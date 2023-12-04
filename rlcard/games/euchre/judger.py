@@ -1,3 +1,10 @@
+'''
+### CISC 856 Changes ###
+- Add 'Euchring' rule for hand points (team that calls & loses gives opponents 2 pts)
+- Add alone play points (4 if alone and take all tricks)
+- change player_order to account for going alone
+'''
+
 from rlcard.utils.euchre_utils import is_left, is_right, NON_TRUMP
 
 class EuchreJudger(object):

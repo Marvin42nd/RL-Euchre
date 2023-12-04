@@ -1,3 +1,9 @@
+'''
+### CISC 856 Changes ###
+- add dealer argument to run() to select the dealing player
+- use deepcopy in run() to make sure states saved to replay are static
+'''
+
 from rlcard.utils import *
 import copy
 

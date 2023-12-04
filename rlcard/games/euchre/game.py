@@ -1,3 +1,11 @@
+'''
+### CISC 856 Changes ###
+- add calling_player, alone to state representation
+- allow possibility for going alone (change cards per trick, play_card changes)
+- account for different action space size
+- update legal_actions based on action space changes
+'''
+
 import random
 from copy import deepcopy
 
