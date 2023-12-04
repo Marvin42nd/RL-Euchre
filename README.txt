@@ -9,6 +9,9 @@ game Euchre.
 RL Euchre requires numpy, PyTorch,
 RLCard, and matplotlib.
 
+RLCard: https://pypi.org/project/rlcard/
+PyTorch: https://pytorch.org/multipy/main/setup.html 
+
 Use the package manager [pip]
 (https://pip.pypa.io/en/stable/) to
 install the required packages.
@@ -59,6 +62,7 @@ rlcard/agents/dqn_agent_pytorch.py supports model weight saving & loading.
 rlcard/agents/nfsp_agent_pytorch.py supports model weight saving & loading.
 
 rlcard/agents/ppo_agent.py is a new addition of a PPO agent.
+- Code reference: https://github.com/ericyangyu/PPO-for-Beginners/blob/master/ppo.py 
 
 rlcard/agents/human_agents/euchre_rule_agent.py includes all optimal or suboptimal human baselines
 to train & evaluate RL agents against.
