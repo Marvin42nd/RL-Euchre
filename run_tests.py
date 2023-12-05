@@ -241,6 +241,6 @@ if __name__ == '__main__':
     agentnames = ['DQN', 'NFSP', 'PPO', 'Optimal', 'Aggressive', 'Passive', 'HoldTrump', 'LeadWorst', 'Random']
     
     # run each evaluation
-    # competetive_bracket(env, agents, agentnames)
+    competetive_bracket(env, agents, agentnames)
     collaborative_bracket(env, agents, agentnames)
     

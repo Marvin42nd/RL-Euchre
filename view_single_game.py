@@ -17,14 +17,14 @@ from rlcard.utils.euchre_utils import ACTION_LIST
 
 if __name__ == '__main__':
     # path to load model from, save results to
-    path = 'testing/fully_trained/'
+    path = 'experiments/vs_trained/'
     # create environment
     env = rlcard.make('euchre')
     # initialize and load agents
     dqn = DQNAgent('a1', 
                     action_num=env.action_num,
                     state_shape=env.state_shape,
-                    mlp_layers=[64,64],
+                    mlp_layers=[64,64,64],
                     device='cpu')
     dqn.load_model(path)
 

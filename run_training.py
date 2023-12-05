@@ -18,7 +18,7 @@ from rlcard.agents.human_agents.euchre_rule_agent import OptimalAgent
 from rlcard.utils import tournament
 
 # main training loop for the agents
-def train_agent(env, agent1, agent2, agentname, episodes, testEvery, savepath):
+def train_agent(env, agent1, agent2, agentname, episodes, testEvery, savepath, trainstage):
     trainstats = {'winrate':[], 'lossavg':[]}
     trainep = []
     for i in range(episodes):
@@ -30,9 +30,10 @@ def train_agent(env, agent1, agent2, agentname, episodes, testEvery, savepath):
             # provide agent with experiences
             agent1.feed(ts1)
             agent1.feed(ts2)
-        for ts1, ts2 in zip(trajectories[1], trajectories[3]):
-            agent2.feed(ts1)
-            agent2.feed(ts2)
+        if trainstage == 2:
+            for ts1, ts2 in zip(trajectories[1], trajectories[3]):
+                agent2.feed(ts1)
+                agent2.feed(ts2)
 
         if i % testEvery == 0:
             # run validation games to check performance
@@ -117,25 +118,28 @@ if __name__ == '__main__':
         agent_choice = sys.argv[1]
     print('Using Agent:', agent_choice)
 
-    # trainstage: 0 = train on random, 1 = train on human, None uses cmd
+    # trainstage: 0 = train on random, 1 = train on optimal, 2 = versus training
     trainstage2 = None
-    # trainstage2 = True
+    # trainstage2 = 0
     if trainstage2 is None:
-        trainstage2 = bool(int(sys.argv[2]))
-    print(f"Training Stage: {'Human' if trainstage2 else 'Random'}")
+        # trainstage2 = bool(int(sys.argv[2]))
+        trainstage2 = int(sys.argv[2])
+    print(f"Training Stage: {'Optimal' if trainstage2==1 else ('Random' if trainstage2==0 else 'Versus')}")
     
     # other hyperparameters for training
-    episodes = 1000000
+    episodes = 500000
     check_every = 10000 # steps btw validation checks
     path = 'experiments/' # home directory to save logs, plots & models
 
-    if trainstage2: # optimal training
+    if trainstage2==1: # optimal training
         loadpath = path+'random_trained/'
         savepath = path+'fully_trained/'
+    elif trainstage2 == 2: # versus training
+        loadpath = None
+        savepath = path+'vs_trained'
     else: # random training
         loadpath = None
-        # savepath = path+'random_trained/'
-        savepath = path+'vs_trained/'
+        savepath = path+'random_trained/'
 
     # build environment
     env = rlcard.make('euchre')
@@ -186,22 +190,24 @@ if __name__ == '__main__':
                           updates_per_iteration=10)
 
     # build teams in environment
-    if not trainstage2:
-        # env.set_agents([agent1, RandomAgent(env.action_num),
-        #                 agent1, RandomAgent(env.action_num)])
+    if trainstage2==0: # random training
+        env.set_agents([agent1, RandomAgent(env.action_num),
+                        agent1, RandomAgent(env.action_num)])
+    elif trainstage2==2: # vs training
         env.set_agents([agent1, agent2,
                         agent1, agent2])
-    else:
+    else: # optimal training
         agent1.load_model(loadpath)
         env.set_agents([agent1, OptimalAgent(),
                         agent1, OptimalAgent()])
         
     # run training
-    winrate, lossavg = train_agent(env, agent1, agent2, agent_choice, episodes, check_every, savepath)
+    winrate, lossavg = train_agent(env, agent1, agent2, agent_choice, episodes, check_every, savepath, trainstage2)
     
     # save trained models to correct folder
     agent1.save_model(savepath)
-    agent2.save_model(savepath)
+    if trainstage2 == 2:
+        agent2.save_model(savepath)
 
     # save train stats to csv
     savestats = np.asarray([winrate, lossavg])

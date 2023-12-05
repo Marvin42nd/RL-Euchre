@@ -30,7 +30,7 @@ To run training, use the run_training.py code. The below command runs the traini
 python run_training.py DQN 0
 '''
 - arg1, the agent_choice string, updates which RL is used.
-- arg2, the trainstage2 boolean, changes what stage of training is used (vs random if False, vs optimal if True).
+- arg2, the trainstage2 int, changes what type of training is used (0 = random, 1 = optimal, 2 = vs another RL agent).
 
 To plot training data on an agent-by-agent basis, use plot_training.py. It requires previously created training data.
 

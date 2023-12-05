@@ -40,4 +40,4 @@ if __name__ == '__main__':
     # declare agents to plot comparatively
     agents = ['DQN', 'NFSP', 'PPO']
     # requires directory where save data is found
-    plot_training(agents, path='experiments/fully_trained/')
+    plot_training(agents, path='experiments/vs_trained/')
