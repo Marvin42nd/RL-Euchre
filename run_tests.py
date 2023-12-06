@@ -91,7 +91,7 @@ def competetive_bracket(env, agents:list, agentnames:list):
 
     # plot winrate matrix
     norm = plt.Normalize(-100,100) # colour range
-    fig = plt.figure(figsize=(10,10))
+    fig = plt.figure(figsize=(12,6))
     winfill = np.flip(bracket['winrate'], axis=1)#.astype(str)
     winrate = plt.table(cellText=winfill,#+str('%'),
                           cellColours=plt.cm.viridis(norm(winfill)),
@@ -112,7 +112,7 @@ def competetive_bracket(env, agents:list, agentnames:list):
     # plot loss average points matrix
     norm = plt.Normalize(-10,10) # colour range
     lossfill = np.flip(bracket['ptavg'], axis=1)
-    fig = plt.figure(figsize=(10,10))
+    fig = plt.figure(figsize=(12,6))
     losspts = plt.table(lossfill, 
                           cellColours=plt.cm.viridis(norm(lossfill)),
                           colLabels=np.flip(t2names),
@@ -206,7 +206,7 @@ def collaborative_bracket(env, agents:list, agentnames:list):
     
 
 if __name__ == '__main__':
-    modelpath = 'experiments/fully_trained/'
+    modelpath = 'testing/fully_trained/'
     # create environment
     env = rlcard.make('euchre')
 
@@ -214,7 +214,7 @@ if __name__ == '__main__':
     dqn = DQNAgent('a1', 
                     action_num=env.action_num,
                     state_shape=env.state_shape,
-                    mlp_layers=[64,64],
+                    mlp_layers=[64,64,64],
                     device='cpu')
     dqn.load_model(modelpath)
 
