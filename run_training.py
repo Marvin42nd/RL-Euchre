@@ -144,7 +144,7 @@ if __name__ == '__main__':
     # build environment
     env = rlcard.make('euchre')
 
-    # build agents & opponents based on choice
+    # build agents (& opponents) based on choice
     if agent_choice == 'DQN':
         agent1 = DQNAgent('a1', 
                           action_num=env.action_num, 
